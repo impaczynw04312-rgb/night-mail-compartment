@@ -5,8 +5,8 @@
 import { HOTSPOTS } from './room.js';
 import { drawScene, panelButtons } from './render.js';
 import { createInventory, giveItem, hasItem, slotRect } from './inventory.js';
-import { HINTS, ACHIEVEMENTS, EXAMINE } from './story.js';
-import { checkKeypad, checkDial, sortClick, telegraphTap, canEscape, locksCleared } from './puzzles.js';
+import { HINTS, ACHIEVEMENTS, EXAMINE, KEEPSAKES, PARCELS } from './story.js';
+import { checkKeypad, checkDial, sortClick, telegraphTap, stampStrike, signalTap, canEscape, locksCleared } from './puzzles.js';
 import * as audio from './audio.js';
 import { pointInRect } from './util.js';
 
@@ -33,6 +33,10 @@ function freshState() {
     keypadOpen: false, keypadEntry: '',
     padlockOiled: false, padlockOpen: false,
     telegraphWired: false, teleSent: [], teleHeld: false,
+    stampsDone: false, stampIndex: 0,
+    signalReplied: false, signalSent: [], signalHeld: false,
+    keepsakes: [], catPetted: false,
+    conductorVisible: false, conductorBubble: '', inspectionPending: false, ticketShown: false,
     ventOpen: false, chainDropped: false, doorOpen: false,
     seconds: 0, moves: 0, hintsUsed: 0, startedAt: null,
     narration: '', achievements: [], achievementToast: '', toastUntil: 0,
@@ -40,7 +44,7 @@ function freshState() {
   };
 }
 let state = freshState();
-let teleDownAt = 0, spaceDownAt = 0;
+let teleDownAt = 0, spaceDownAt = 0, signalDownAt = 0, conductorTimer = null;
 
 function narrate(message) {
   state.narration = message;
@@ -55,13 +59,14 @@ function award(id) {
 }
 function openExamine(id) { state.examineId = id; state.panel = 'examine'; audio.sfxPaper(); }
 function examineItem(id) {
-  if (!id) { narrate('Select something in the satchel first (keys 1–8).'); return; }
+  if (!id) { narrate('Select something in the satchel first (keys 1–9).'); return; }
   if (EXAMINE[id]) { openExamine(id); return; }
   const notes = {
     brassKey: 'Brass key, stamped “MAIL”. It fits the safe — and, oiled, the padlock.',
     oilCan: 'A squat oil can. The padlock on the door is rusted solid…',
     screwdriver: 'A flat screwdriver. Those vent screws look inviting.',
     matchbox: 'Matches from the Velmora station café. “Write home!”',
+    signalLamp: 'A brass signal lamp. Flash it at the window: A = dot · dash (route map).',
   };
   narrate(notes[id] || 'Nothing more to learn from that.');
 }
@@ -71,7 +76,31 @@ function activateHotspot(id) {
   if (state.screen !== 'play' || state.panel) return;
   state.moves++;
   audio.initAudio();
-  if (id === 'coat') {
+  if (id.startsWith('keepsake-')) {
+    const kid = id.slice(9), keep = KEEPSAKES.find((k) => k.id === kid);
+    if (!state.keepsakes.includes(kid)) {
+      state.keepsakes.push(kid); audio.sfxSparkle();
+      narrate(`Lost & found: ${keep.name} — ${keep.where}. Keepsakes ${state.keepsakes.length}/5.`);
+      if (state.keepsakes.length === KEEPSAKES.length) award('lostFound');
+    }
+  } else if (id === 'cat') {
+    state.catPetted = true; award('catFriend'); audio.sfxMeow();
+    narrate('Postmark the cat purrs like a small locomotive and headbutts your lantern hand. Morale +1.');
+  } else if (id === 'porthole') {
+    if (state.inspectionPending && !state.ticketShown) {
+      state.ticketShown = true; state.inspectionPending = false; award('ticketsPlease'); audio.sfxPickup();
+      state.conductorBubble = '“Star-punched. Stamp those parcels, M. — drawer holds the oil.”';
+      narrate('You press your ticket to the porthole. Conductor Vane nods: stamp the parcels, the press drawer holds the oil.');
+      clearTimeout(conductorTimer);
+      conductorTimer = setTimeout(() => { state.conductorVisible = false; state.conductorBubble = ''; }, 6000);
+    } else if (state.conductorVisible) narrate('Conductor Ilya Vane peers in, moustache first. “Nearly dawn, M.”');
+    else narrate('Through the porthole: corridor lamplight, and nobody to let you out. Yet.');
+  } else if (id === 'stampPress') {
+    if (state.stampsDone) narrate('Three parcels stamped and sealed for Ashby, Brixham and Corin. The drawer gave up its oil.');
+    else { state.panel = 'stamps'; audio.sfxPaper(); narrate('The stamp press: match each parcel to its town stamp. Something rattles in the drawer…'); }
+  } else if (id === 'routeMap') {
+    openExamine('routeMap');
+  } else if (id === 'coat') {
     if (!state.searchedCoat) {
       state.searchedCoat = true;
       giveItem(state.inventory, 'brassKey'); giveItem(state.inventory, 'ticket');
@@ -94,8 +123,15 @@ function activateHotspot(id) {
   } else if (id === 'timetable') {
     openExamine('timetable');
   } else if (id === 'window') {
-    audio.sfxWhistle();
-    narrate('Moonlit hills, telegraph poles, and station signs flashing by: ASHBY 18 · BRIXHAM 42 · CORIN 07…');
+    if (hasItem(state.inventory, 'signalLamp') && !state.signalReplied) {
+      state.panel = 'signal'; audio.sfxClick();
+      narrate('You raise the signal lamp to the window. The trackside signal waits for A: dot · dash.');
+    } else {
+      audio.sfxWhistle();
+      narrate(state.signalReplied
+        ? 'The trackside signal glows green behind you: acknowledged. Dawn is thinning the dark.'
+        : 'Moonlit hills, telegraph poles, and station signs flashing by: ASHBY 18 · BRIXHAM 42 · CORIN 07…');
+    }
   } else if (id === 'pigeonholes') {
     if (state.sorted) openExamine('dialHint');
     else if (!hasItem(state.inventory, 'sortCard')) narrate('Rows of town envelopes. A sorting card would tell you the order — search the mail sacks.');
@@ -118,7 +154,7 @@ function activateHotspot(id) {
       if (hasItem(state.inventory, 'oilCan')) {
         state.padlockOiled = true; audio.sfxPadlock();
         narrate('Oil seeps into the rusty padlock. Now turn the brass key in it.');
-      } else narrate('Lock 2: a padlock rusted solid. It needs oil before any key will turn.');
+      } else narrate('Lock 2: a padlock rusted solid. It needs oil — the stamp-press drawer rattles with something oily.');
     } else if (hasItem(state.inventory, 'brassKey')) {
       state.padlockOpen = true; award('padlockDone'); audio.sfxPadlock(); audio.sfxUnlock();
       narrate(`The brass key turns sweetly. Lock 2 open — ${locksCleared(state)} of 3 locks cleared!`);
@@ -131,12 +167,13 @@ function activateHotspot(id) {
     if (!state.ventOpen) {
       if (hasItem(state.inventory, 'screwdriver')) {
         state.ventOpen = true; audio.sfxScrew();
-        narrate(state.telegraphWired
+        narrate(state.telegraphWired && state.signalReplied
           ? 'Four screws out. Inside: the chain release lever. Click the vent again to pull it!'
-          : 'Vent open — a chain release lever inside, but the relay is dead. Wire the telegraph first.');
+          : 'Vent open — a chain release lever inside, but the relay is dead. Wire K and flash the signal reply first.');
       } else narrate('A vent grille, screwed shut. Behind it, something chain-shaped. You need a screwdriver.');
     } else if (state.chainDropped) narrate('The release lever hangs spent. The chain is down.');
-    else if (!state.telegraphWired) narrate('You haul the lever — nothing. The relay is dead until the telegraph wakes it.');
+    else if (!state.telegraphWired) narrate('You haul the lever — nothing. The relay is dead until the telegraph wakes it (K).');
+    else if (!state.signalReplied) narrate('The lever budges, then locks: the trackside signal has not acknowledged. Flash A (dot·dash) at the window with the signal lamp.');
     else {
       state.chainDropped = true; award('chainDone'); audio.sfxChain(); audio.sfxUnlock();
       narrate(`CLANK! The chain crashes to the floor. Lock 3 down — ${locksCleared(state)} of 3!`);
@@ -182,7 +219,12 @@ function tryKeypad() {
   const result = checkKeypad(state.keypadEntry);
   if (result === 'open') {
     state.keypadOpen = true; award('keypadDone'); audio.sfxUnlock();
-    narrate(`21:47 — departure time! Lock 1 open. ${locksCleared(state)} of 3 locks cleared.`);
+    narrate(`21:47 — departure time! Lock 1 open. ${locksCleared(state)} of 3 locks cleared. A knock at the porthole…`);
+    state.conductorVisible = true; state.inspectionPending = true;
+    state.conductorBubble = '“Tickets, please! …Locked in again, M.?” (click the porthole)';
+    audio.sfxKnock();
+    clearTimeout(conductorTimer);
+    conductorTimer = setTimeout(() => { state.conductorVisible = false; state.conductorBubble = ''; state.inspectionPending = false; }, 45000);
   } else if (result === 'denied') {
     audio.sfxDenied(); state.keypadEntry = '';
     narrate('Denied. The ticket said “door code = when we left” — check the timetable.');
@@ -198,9 +240,9 @@ function tryDial() {
   state.moves++;
   if (checkDial(state.dialValues)) {
     state.safeOpen = true; award('safeOpen'); audio.sfxUnlock();
-    giveItem(state.inventory, 'oilCan'); giveItem(state.inventory, 'screwdriver'); giveItem(state.inventory, 'teleSlip');
+    giveItem(state.inventory, 'screwdriver'); giveItem(state.inventory, 'teleSlip'); giveItem(state.inventory, 'signalLamp');
     state.panel = null;
-    narrate('18 · 42 · 07 — the safe swings open: oil can, screwdriver, and a telegraph slip!');
+    narrate('18 · 42 · 07 — the safe swings open: screwdriver, telegraph slip, and a brass signal lamp!');
   } else {
     audio.sfxDenied();
     narrate('The dial clicks, unmoved. Town counts: Ashby, Brixham, Corin — sort the pigeonholes.');
@@ -237,6 +279,38 @@ function sendTelegraphSignal(signal) {
     } else narrate(`Sent ${signal}. ${3 - state.teleSent.length} signal(s) to go for K.`);
   }
 }
+function strikeStamp(town) {
+  if (state.stampsDone) return;
+  state.moves++;
+  const result = stampStrike(state.stampIndex, town);
+  if (result === 'wrong') {
+    audio.sfxDenied();
+    narrate(`THUNK — wrong stamp! This parcel is for ${PARCELS[state.stampIndex].town}. The press shakes its head.`);
+  } else {
+    state.stampIndex++; audio.sfxStamp();
+    if (result === 'solved') {
+      state.stampsDone = true; award('stamped'); audio.sfxUnlock();
+      giveItem(state.inventory, 'oilCan');
+      narrate('Stamped & sealed, all three! The press drawer pops open: an oil can, just what Lock 2 needs.');
+    } else narrate(`${town} stamped with a satisfying THUNK. ${3 - state.stampIndex} parcel(s) to go.`);
+  }
+}
+function sendSignal(signal) {
+  if (state.signalReplied) return;
+  state.moves++;
+  audio.sfxSignal(signal === 'dash');
+  const result = signalTap(state.signalSent, signal);
+  if (result === 'reset') {
+    state.signalSent = []; audio.sfxDenied();
+    narrate('The trackside signal flickers, confused. A is DOT · DASH.');
+  } else {
+    state.signalSent.push(signal);
+    if (result === 'solved') {
+      state.signalReplied = true; award('signalDone'); audio.sfxUnlock();
+      narrate('Dot·dash — A acknowledged! Far down the line the trackside signal turns green. The chain relay is free.');
+    } else narrate(`Flashed ${signal}. One more for A…`);
+  }
+}
 function useHint() {
   if (state.screen !== 'play') return;
   const index = Math.min(state.hintsUsed, HINTS.length - 1);
@@ -248,7 +322,7 @@ function pressButton(id) {
   audio.initAudio();
   if (id === 'begin') {
     state.screen = 'play'; state.startedAt = performance.now();
-    narrate('Locked in! Search the coat, bunk and mail sacks — three locks to beat.');
+    narrate('Locked in! Search the coat, bunk and mail sacks — three locks, three parcels, one cat.');
     audio.sfxWhistle(); return;
   }
   if (id === 'again') { const muted = state.muted; state = freshState(); state.muted = muted; return; }
@@ -264,7 +338,8 @@ function pressButton(id) {
     return;
   }
   if (id.startsWith('sort-')) { clickSortEnvelope(id.slice(5)); return; }
-  // 'tele-key' is handled on press/release, not click.
+  if (id.startsWith('stamp-')) { strikeStamp(id.slice(6)); return; }
+  // 'tele-key' and 'signal-key' are handled on press/release, not click.
 }
 
 // ---- Input --------------------------------------------------------------------
@@ -283,19 +358,26 @@ canvas.addEventListener('mousedown', (event) => {
   const p = toGame(event);
   const tele = panelButtons(state).find((b) => b.id === 'tele-key');
   if (tele && pointInRect(p.x, p.y, tele)) { state.teleHeld = true; teleDownAt = performance.now(); audio.initAudio(); }
+  const sig = panelButtons(state).find((b) => b.id === 'signal-key');
+  if (sig && pointInRect(p.x, p.y, sig)) { state.signalHeld = true; signalDownAt = performance.now(); audio.initAudio(); }
 });
 canvas.addEventListener('mouseup', (event) => {
-  if (!state.teleHeld) return;
-  state.teleHeld = false;
-  const heldMs = performance.now() - teleDownAt;
   const p = toGame(event);
-  const tele = panelButtons(state).find((b) => b.id === 'tele-key');
-  if (tele && pointInRect(p.x, p.y, tele)) sendTelegraphSignal(heldMs >= 280 ? 'dash' : 'dot');
+  if (state.teleHeld) {
+    state.teleHeld = false;
+    const tele = panelButtons(state).find((b) => b.id === 'tele-key');
+    if (tele && pointInRect(p.x, p.y, tele)) sendTelegraphSignal(performance.now() - teleDownAt >= 280 ? 'dash' : 'dot');
+  }
+  if (state.signalHeld) {
+    state.signalHeld = false;
+    const sig = panelButtons(state).find((b) => b.id === 'signal-key');
+    if (sig && pointInRect(p.x, p.y, sig)) sendSignal(performance.now() - signalDownAt >= 280 ? 'dash' : 'dot');
+  }
 });
 canvas.addEventListener('click', (event) => {
   const p = toGame(event);
   audio.initAudio();
-  const button = panelButtons(state).find((b) => b.id !== 'tele-key' && pointInRect(p.x, p.y, b));
+  const button = panelButtons(state).find((b) => b.id !== 'tele-key' && b.id !== 'signal-key' && pointInRect(p.x, p.y, b));
   if (button) { pressButton(button.id); return; }
   if (state.panel || state.screen !== 'play') return;
   const slot = state.inventory.items.findIndex((_, i) => pointInRect(p.x, p.y, slotRect(i)));
@@ -325,7 +407,10 @@ window.addEventListener('keydown', (event) => {
   if (state.panel === 'telegraph' && key === ' ' && !event.repeat) {
     event.preventDefault(); state.teleHeld = true; spaceDownAt = performance.now(); return;
   }
-  if (/^[1-8]$/.test(key)) {
+  if (state.panel === 'signal' && key === ' ' && !event.repeat) {
+    event.preventDefault(); state.signalHeld = true; spaceDownAt = performance.now(); return;
+  }
+  if (/^[1-9]$/.test(key)) {
     const id = state.inventory.items[Number(key) - 1];
     if (id) { state.inventory.selected = id; narrate('Selected — press E to examine.'); }
     return;
@@ -341,6 +426,10 @@ window.addEventListener('keyup', (event) => {
     state.teleHeld = false;
     sendTelegraphSignal(performance.now() - spaceDownAt >= 280 ? 'dash' : 'dot');
   }
+  if (event.key === ' ' && state.panel === 'signal' && state.signalHeld) {
+    state.signalHeld = false;
+    sendSignal(performance.now() - spaceDownAt >= 280 ? 'dash' : 'dot');
+  }
 });
 
 // ---- Screenshot staging (real renders of staged states) -----------------------
@@ -349,22 +438,33 @@ function stageShot(name) {
   state.searchedCoat = state.searchedBunk = state.searchedSacks = true;
   for (const id of ['brassKey', 'ticket', 'photo', 'sortCard', 'matchbox']) giveItem(state.inventory, id);
   state.inventory.selected = 'ticket';
-  state.achievements = ['firstSearch', 'photoFound'];
+  state.keepsakes = ['pawCharm', 'starBadge'];
+  state.achievements = ['firstSearch', 'photoFound', 'catFriend'];
   if (name === 'cover') {
-    narrate('Three locks — keypad, padlock, chain — and dawn is coming. Search, sort, wire, escape!');
+    state.keypadOpen = true; state.stampsDone = true; state.stampIndex = 3;
+    giveItem(state.inventory, 'oilCan'); state.inventory.selected = 'oilCan';
+    state.conductorVisible = true;
+    state.conductorBubble = '“Star-punched. Stamp those parcels, M. — drawer holds the oil.”';
+    state.achievements.push('keypadDone', 'stamped', 'ticketsPlease');
+    narrate('Lock 1 open, parcels stamped, oil in hand — now the safe dial: the towns keep count.');
   } else if (name === 'keypad') {
     state.seconds = 214; state.moves = 17; state.panel = 'keypad'; state.keypadEntry = '21';
     narrate('Departure time… the ticket and timetable agree. Four digits.');
-  } else if (name === 'examine') {
-    state.seconds = 96; state.moves = 6; state.panel = 'examine'; state.examineId = 'ticket';
-    narrate('“Door code = when we left.” The timetable on the wall knows.');
+  } else if (name === 'stamps') {
+    state.seconds = 246; state.moves = 19; state.keypadOpen = true; state.stampIndex = 2;
+    state.conductorVisible = true;
+    state.achievements.push('keypadDone');
+    state.panel = 'stamps';
+    narrate('Two parcels stamped — Ashby, Brixham. One to go: Corin. THUNK!');
   } else if (name === 'ending') {
-    state.seconds = 342; state.moves = 38; state.hintsUsed = 1;
+    state.seconds = 241; state.moves = 41; state.hintsUsed = 0;
     state.sorted = state.safeUnlocked = state.safeOpen = true;
+    state.stampsDone = true; state.stampIndex = 3; state.signalReplied = true;
     state.keypadOpen = state.padlockOiled = state.padlockOpen = true;
     state.telegraphWired = state.ventOpen = state.chainDropped = state.doorOpen = true;
-    for (const id of ['oilCan', 'screwdriver', 'teleSlip']) giveItem(state.inventory, id);
-    state.achievements = ['firstSearch', 'photoFound', 'sorted', 'safeOpen', 'keypadDone', 'padlockDone', 'wired', 'chainDone'];
+    state.keepsakes = ['pawCharm', 'starBadge', 'toyTrain', 'rareStamp', 'whistle'];
+    for (const id of ['oilCan', 'screwdriver', 'teleSlip', 'signalLamp']) giveItem(state.inventory, id);
+    state.achievements = ['firstSearch', 'photoFound', 'catFriend', 'keypadDone', 'stamped', 'ticketsPlease', 'sorted', 'safeOpen', 'padlockDone', 'wired', 'signalDone', 'chainDone', 'lostFound', 'noHints', 'swift'];
     state.screen = 'ending';
     narrate('Dawn, corridor air, freedom — you escaped the Night Mail compartment!');
   }
@@ -401,6 +501,9 @@ window.__game = {
     searchedCoat: state.searchedCoat, sorted: state.sorted, safeOpen: state.safeOpen,
     keypadOpen: state.keypadOpen, padlockOiled: state.padlockOiled, padlockOpen: state.padlockOpen,
     telegraphWired: state.telegraphWired, ventOpen: state.ventOpen,
+    stampsDone: state.stampsDone, stampIndex: state.stampIndex,
+    signalReplied: state.signalReplied, keepsakes: [...state.keepsakes],
+    conductorVisible: state.conductorVisible, inspectionPending: state.inspectionPending,
     chainDropped: state.chainDropped, doorOpen: state.doorOpen,
     locks: locksCleared(state), achievements: [...state.achievements],
     narration: state.narration,
