@@ -5,6 +5,8 @@ export const KEYPAD_CODE = '2147';          // Velmora departure 21:47 (ticket +
 export const DIAL_COMBINATION = [18, 42, 7]; // Ashby 18 · Brixham 42 · Corin 07 (sorting card)
 export const SORT_ORDER = ['ASHBY', 'BRIXHAM', 'CORIN', 'DUNSMORE'];
 export const TELEGRAPH_TARGET = ['dash', 'dot', 'dash']; // the letter K
+export const SIGNAL_TARGET = ['dot', 'dash'];            // the letter A, "acknowledged"
+export const PARCEL_TOWNS = ['ASHBY', 'BRIXHAM', 'CORIN'];
 
 export function checkKeypad(entry) {
   if (entry.length < KEYPAD_CODE.length) return 'typing';
@@ -19,6 +21,16 @@ export function sortClick(picked, town) {
   const expected = SORT_ORDER[picked.length];
   if (town !== expected) return 'reset';
   return picked.length + 1 === SORT_ORDER.length ? 'solved' : 'progress';
+}
+// Returns 'progress' | 'solved' | 'wrong' for one stamp-press strike.
+export function stampStrike(stampedCount, stampTown) {
+  if (stampTown !== PARCEL_TOWNS[stampedCount]) return 'wrong';
+  return stampedCount + 1 === PARCEL_TOWNS.length ? 'solved' : 'progress';
+}
+// Returns 'progress' | 'solved' | 'reset' for one signal-lamp flash.
+export function signalTap(sent, signal) {
+  if (signal !== SIGNAL_TARGET[sent.length]) return 'reset';
+  return sent.length + 1 === SIGNAL_TARGET.length ? 'solved' : 'progress';
 }
 // Returns 'progress' | 'solved' | 'reset' for one telegraph tap.
 export function telegraphTap(sent, signal) {
@@ -42,9 +54,11 @@ export function gradeEscape({ seconds, moves, hintsUsed }) {
 export function nextObjective(state) {
   if (!state.searchedCoat) return 'search';
   if (!state.keypadOpen) return 'keypad';
+  if (!state.stampsDone) return 'stamps';
   if (!state.safeOpen) return 'safe';
   if (!state.padlockOpen) return 'padlock';
   if (!state.telegraphWired) return 'telegraph';
+  if (!state.signalReplied) return 'signal';
   if (!state.chainDropped) return 'chain';
   return 'escape';
 }
