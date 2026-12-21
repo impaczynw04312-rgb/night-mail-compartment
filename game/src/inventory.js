@@ -8,7 +8,7 @@ export const INVENTORY_BAR = { x: 0, y: 636, w: 1280, h: 84 };
 export function createInventory() { return { items: [], selected: null }; }
 export function giveItem(inv, id) { if (!inv.items.includes(id)) inv.items.push(id); inv.selected = id; }
 export const hasItem = (inv, id) => inv.items.includes(id);
-export function slotRect(index) { return { x: 196 + index * 104, y: 646, w: 96, h: 64 }; }
+export function slotRect(index) { return { x: 188 + index * 94, y: 644, w: 88, h: 66 }; }
 
 export function drawItemIcon(ctx, id, cx, cy, scale = 1) {
   ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
@@ -35,6 +35,11 @@ export function drawItemIcon(ctx, id, cx, cy, scale = 1) {
   } else if (id === 'screwdriver') {
     line(ctx, -22, 12, 8, -8, '#c8ccd4', 6); line(ctx, 8, -8, 24, -18, '#9aa2ae', 4);
     ctx.save(); ctx.rotate(-0.6); fillRound(ctx, -28, -7, 24, 14, 6, '#c0392b'); ctx.restore();
+  } else if (id === 'signalLamp') {
+    fillRound(ctx, -15, -12, 30, 34, 5, '#274b63'); strokeRound(ctx, -15, -12, 30, 34, 5, '#e8b64c', 3);
+    circle(ctx, 0, 4, 10, '#ffd970'); circle(ctx, 0, 4, 5, '#fff6e0');
+    line(ctx, -10, -12, 0, -24, '#e8b64c', 4); line(ctx, 10, -12, 0, -24, '#e8b64c', 4);
+    line(ctx, 18, -4, 27, -10, '#ffd970', 3); line(ctx, 19, 6, 29, 6, '#ffd970', 3); line(ctx, 18, 15, 27, 21, '#ffd970', 3);
   } else if (id === 'matchbox') {
     fillRound(ctx, -24, -13, 48, 26, 3, '#e07840'); strokeRound(ctx, -24, -13, 48, 26, 3, '#9a4a20', 2);
     circle(ctx, 0, 0, 8, '#f7e3ae'); text(ctx, '✦', 0, 1, 'bold 13px Georgia, serif', '#c0392b', 'center');
@@ -45,24 +50,24 @@ export function drawItemIcon(ctx, id, cx, cy, scale = 1) {
 export function drawInventoryBar(ctx, inv, hoverIndex = -1) {
   const bar = INVENTORY_BAR;
   const grad = ctx.createLinearGradient(0, bar.y, 0, 720);
-  grad.addColorStop(0, '#2c2138'); grad.addColorStop(1, '#1a1226');
+  grad.addColorStop(0, '#453058'); grad.addColorStop(1, '#241832');
   ctx.fillStyle = grad; ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
   line(ctx, 0, bar.y, 1280, bar.y, '#e8b64c', 3);
   text(ctx, 'SATCHEL', 26, 668, 'bold 17px Georgia, serif', '#f2d492');
   text(ctx, 'click item · E examine', 26, 692, '12px Georgia, serif', '#b8a888');
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 9; i++) {
     const r = slotRect(i), id = inv.items[i];
-    fillRound(ctx, r.x, r.y, r.w, r.h, 9, id ? '#3d2c4e' : '#241a33');
+    fillRound(ctx, r.x, r.y, r.w, r.h, 9, id ? '#5a4176' : '#312243');
     strokeRound(ctx, r.x, r.y, r.w, r.h, 9, id && inv.selected === id ? '#ffd970' : i === hoverIndex ? '#c9a86a' : '#5a4a6e', id && inv.selected === id ? 3 : 2);
     text(ctx, String(i + 1), r.x + 11, r.y + 12, 'bold 11px Georgia, serif', '#8a7a9e', 'center');
     if (id) {
-      drawItemIcon(ctx, id, r.x + r.w / 2, r.y + 26, 0.92);
-      text(ctx, ITEMS[id].name, r.x + r.w / 2, r.y + 54, 'bold 11.5px Georgia, serif', '#f7ead0', 'center');
+      drawItemIcon(ctx, id, r.x + r.w / 2, r.y + 27, 0.98);
+      text(ctx, ITEMS[id].name, r.x + r.w / 2, r.y + 56, 'bold 11px Georgia, serif', '#fff6e0', 'center');
     } else {
       text(ctx, '· · ·', r.x + r.w / 2, r.y + 34, '14px Georgia, serif', '#4e4062', 'center');
     }
   }
-  text(ctx, 'Tab + Enter', 1150, 662, 'bold 12.5px Georgia, serif', '#b8a888', 'center');
-  text(ctx, 'H hint · J journal', 1150, 682, '12.5px Georgia, serif', '#b8a888', 'center');
-  text(ctx, 'Esc close', 1150, 702, '12.5px Georgia, serif', '#b8a888', 'center');
+  text(ctx, 'Tab + Enter', 1172, 662, 'bold 12.5px Georgia, serif', '#b8a888', 'center');
+  text(ctx, 'H hint · J journal', 1172, 682, '12.5px Georgia, serif', '#b8a888', 'center');
+  text(ctx, 'Esc close', 1172, 702, '12.5px Georgia, serif', '#b8a888', 'center');
 }
