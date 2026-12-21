@@ -1,0 +1,68 @@
+// inventory.js — the always-visible satchel bar: found items, selection,
+// and hand-drawn item icons (key, ticket, photo, card, oil can, driver,
+// telegraph slip, matchbox) so the bar reads at thumbnail size.
+import { ITEMS } from './story.js';
+import { fillRound, strokeRound, circle, ring, line, text } from './util.js';
+
+export const INVENTORY_BAR = { x: 0, y: 636, w: 1280, h: 84 };
+export function createInventory() { return { items: [], selected: null }; }
+export function giveItem(inv, id) { if (!inv.items.includes(id)) inv.items.push(id); inv.selected = id; }
+export const hasItem = (inv, id) => inv.items.includes(id);
+export function slotRect(index) { return { x: 196 + index * 104, y: 646, w: 96, h: 64 }; }
+
+export function drawItemIcon(ctx, id, cx, cy, scale = 1) {
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
+  const c = ITEMS[id]?.colour || '#f2d492';
+  if (id === 'brassKey') {
+    ring(ctx, -12, 0, 10, c, 5); line(ctx, -3, 0, 24, 0, c, 6);
+    line(ctx, 16, 0, 16, 10, c, 5); line(ctx, 24, 0, 24, 13, c, 5);
+  } else if (id === 'ticket') {
+    fillRound(ctx, -26, -14, 52, 28, 4, '#f7e3ae'); strokeRound(ctx, -26, -14, 52, 28, 4, '#b98a3e', 2);
+    line(ctx, -18, -5, 12, -5, '#8a6a34', 3); line(ctx, -18, 4, 6, 4, '#8a6a34', 3);
+    text(ctx, '★', 18, 2, 'bold 16px Georgia, serif', '#c0392b', 'center');
+  } else if (id === 'photo') {
+    fillRound(ctx, -18, -22, 36, 44, 3, '#e8eef6'); strokeRound(ctx, -18, -22, 36, 44, 3, '#7a8aa0', 2);
+    circle(ctx, 0, -6, 9, '#e8b88a'); fillRound(ctx, -11, 4, 22, 14, 5, '#34506e');
+    fillRound(ctx, -13, -19, 26, 7, 3, '#22364e');
+  } else if (id === 'sortCard' || id === 'teleSlip') {
+    fillRound(ctx, -22, -16, 44, 32, 3, id === 'sortCard' ? '#dff2e2' : '#efe8fb');
+    strokeRound(ctx, -22, -16, 44, 32, 3, '#7a8a7a', 2);
+    text(ctx, id === 'sortCard' ? 'A→D' : '—·—', 0, 1, 'bold 15px Georgia, serif', '#33475e', 'center');
+  } else if (id === 'oilCan') {
+    fillRound(ctx, -14, -6, 28, 24, 5, '#c96a2e'); fillRound(ctx, -6, -16, 12, 11, 3, '#8a4a20');
+    line(ctx, 4, -14, 24, -24, '#e8b64c', 5); circle(ctx, 26, -20, 3, '#f2d492');
+    text(ctx, 'OIL', 0, 7, 'bold 10px Georgia, serif', '#fff2d8', 'center');
+  } else if (id === 'screwdriver') {
+    line(ctx, -22, 12, 8, -8, '#c8ccd4', 6); line(ctx, 8, -8, 24, -18, '#9aa2ae', 4);
+    ctx.save(); ctx.rotate(-0.6); fillRound(ctx, -28, -7, 24, 14, 6, '#c0392b'); ctx.restore();
+  } else if (id === 'matchbox') {
+    fillRound(ctx, -24, -13, 48, 26, 3, '#e07840'); strokeRound(ctx, -24, -13, 48, 26, 3, '#9a4a20', 2);
+    circle(ctx, 0, 0, 8, '#f7e3ae'); text(ctx, '✦', 0, 1, 'bold 13px Georgia, serif', '#c0392b', 'center');
+  }
+  ctx.restore();
+}
+
+export function drawInventoryBar(ctx, inv, hoverIndex = -1) {
+  const bar = INVENTORY_BAR;
+  const grad = ctx.createLinearGradient(0, bar.y, 0, 720);
+  grad.addColorStop(0, '#2c2138'); grad.addColorStop(1, '#1a1226');
+  ctx.fillStyle = grad; ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+  line(ctx, 0, bar.y, 1280, bar.y, '#e8b64c', 3);
+  text(ctx, 'SATCHEL', 26, 668, 'bold 17px Georgia, serif', '#f2d492');
+  text(ctx, 'click item · E examine', 26, 692, '12px Georgia, serif', '#b8a888');
+  for (let i = 0; i < 8; i++) {
+    const r = slotRect(i), id = inv.items[i];
+    fillRound(ctx, r.x, r.y, r.w, r.h, 9, id ? '#3d2c4e' : '#241a33');
+    strokeRound(ctx, r.x, r.y, r.w, r.h, 9, id && inv.selected === id ? '#ffd970' : i === hoverIndex ? '#c9a86a' : '#5a4a6e', id && inv.selected === id ? 3 : 2);
+    text(ctx, String(i + 1), r.x + 11, r.y + 12, 'bold 11px Georgia, serif', '#8a7a9e', 'center');
+    if (id) {
+      drawItemIcon(ctx, id, r.x + r.w / 2, r.y + 26, 0.92);
+      text(ctx, ITEMS[id].name, r.x + r.w / 2, r.y + 54, 'bold 11.5px Georgia, serif', '#f7ead0', 'center');
+    } else {
+      text(ctx, '· · ·', r.x + r.w / 2, r.y + 34, '14px Georgia, serif', '#4e4062', 'center');
+    }
+  }
+  text(ctx, 'Tab + Enter', 1150, 662, 'bold 12.5px Georgia, serif', '#b8a888', 'center');
+  text(ctx, 'H hint · J journal', 1150, 682, '12.5px Georgia, serif', '#b8a888', 'center');
+  text(ctx, 'Esc close', 1150, 702, '12.5px Georgia, serif', '#b8a888', 'center');
+}
