@@ -4,13 +4,15 @@
 // pigeonhole sort, telegraph key, examine cards, journal and the dawn ending.
 import { drawRoom } from './room.js';
 import { drawInventoryBar, drawItemIcon } from './inventory.js';
-import { EXAMINE, OBJECTIVES, ACHIEVEMENTS, SORT_TOWNS, INTRO } from './story.js';
+import { EXAMINE, OBJECTIVES, ACHIEVEMENTS, SORT_TOWNS, INTRO, PARCELS, STAMP_TOWNS, KEEPSAKES } from './story.js';
 import { locksCleared, nextObjective, gradeEscape } from './puzzles.js';
 import { fillRound, strokeRound, circle, ring, line, text, wrapText, formatClock, clamp } from './util.js';
 
 const INK = '#2a1c14';
 export const PANELS = {
-  keypad:    { x: 736, y: 108, w: 344, h: 452 },
+  keypad:    { x: 688, y: 108, w: 344, h: 452 },
+  stamps:    { x: 330, y: 96, w: 620, h: 464 },
+  signal:    { x: 330, y: 110, w: 620, h: 440 },
   dial:      { x: 402, y: 112, w: 476, h: 452 },
   sort:      { x: 330, y: 102, w: 620, h: 452 },
   telegraph: { x: 356, y: 128, w: 568, h: 404 },
@@ -61,6 +63,12 @@ export function panelButtons(state) {
     shuffled.forEach((town, i) => {
       buttons.push({ id: 'sort-' + town, x: p.x + 42 + (i % 2) * 276, y: p.y + 150 + Math.floor(i / 2) * 122, w: 252, h: 104, label: town });
     });
+  } else if (panel === 'stamps') {
+    STAMP_TOWNS.forEach((town, i) => {
+      buttons.push({ id: 'stamp-' + town, x: p.x + 42 + i * 138, y: p.y + 330, w: 124, h: 84, label: town });
+    });
+  } else if (panel === 'signal') {
+    buttons.push({ id: 'signal-key', x: p.x + p.w / 2 - 150, y: p.y + 252, w: 300, h: 84, label: 'SIGNAL LAMP — tap / hold' });
   } else if (panel === 'telegraph') {
     buttons.push({ id: 'tele-key', x: p.x + p.w / 2 - 150, y: p.y + 238, w: 300, h: 84, label: 'TELEGRAPH KEY — tap / hold' });
   }
@@ -91,9 +99,9 @@ function drawHud(ctx, state) {
   text(ctx, '✉ THE NIGHT MAIL COMPARTMENT', 18, 27, 'bold 19px Georgia, serif', '#ffd970');
   // Border countdown + elapsed + moves.
   const toBorder = Math.max(0, 900 - state.seconds);
-  fillRound(ctx, 468, 7, 252, 38, 19, '#3d2c4e'); strokeRound(ctx, 468, 7, 252, 38, 19, '#8a6420', 2);
-  text(ctx, `⏱ ${formatClock(state.seconds)}   ·   border in ${formatClock(toBorder)}`, 594, 27, 'bold 15.5px Georgia, serif', '#f7ead0', 'center');
-  text(ctx, `moves ${state.moves}`, 756, 27, 'bold 15px Georgia, serif', '#c9b490', 'center');
+  fillRound(ctx, 432, 7, 252, 38, 19, '#3d2c4e'); strokeRound(ctx, 432, 7, 252, 38, 19, '#8a6420', 2);
+  text(ctx, `⏱ ${formatClock(state.seconds)}   ·   border in ${formatClock(toBorder)}`, 558, 27, 'bold 15.5px Georgia, serif', '#f7ead0', 'center');
+  text(ctx, `moves ${state.moves} · 🐾 ${(state.keepsakes || []).length}/5`, 798, 27, 'bold 13.5px Georgia, serif', '#ffd970', 'right');
   // The three locks as pips.
   const locks = [['KEYPAD', state.keypadOpen], ['PADLOCK', state.padlockOpen], ['CHAIN', state.chainDropped]];
   locks.forEach(([label, open], i) => {
@@ -109,7 +117,7 @@ function drawHud(ctx, state) {
 }
 
 function drawObjectiveCard(ctx, state) {
-  const x = 16, y = 62, w = 338, h = 96;
+  const x = 16, y = 62, w = 356, h = 112;
   fillRound(ctx, x + 4, y + 5, w, h, 12, 'rgba(0,0,0,0.35)');
   fillRound(ctx, x, y, w, h, 12, 'rgba(247,234,208,0.96)');
   strokeRound(ctx, x, y, w, h, 12, '#8a6420', 3);
@@ -117,7 +125,8 @@ function drawObjectiveCard(ctx, state) {
   text(ctx, `locks ${locksCleared(state)} / 3`, x + w - 16, y + 20, 'bold 13px Georgia, serif', '#33475e', 'right');
   const current = OBJECTIVES.find((o) => o.id === nextObjective(state));
   wrapText(ctx, current ? current.label : 'Escape!', x + 16, y + 44, w - 32, 21, 'bold 18px Georgia, serif', '#22364e');
-  text(ctx, 'Escape before the border stop at dawn.', x + 16, y + h - 15, 'italic 13px Georgia, serif', '#6e5636');
+  text(ctx, `✉ parcels stamped ${state.stampsDone ? 3 : (state.stampIndex || 0)}/3   🐾 keepsakes ${(state.keepsakes || []).length}/5   ${state.signalReplied ? '🔦 signal ✓' : '🔦 signal —'}`, x + 16, y + h - 30, 'bold 13.5px Georgia, serif', '#7a4a20');
+  text(ctx, 'Escape before the border stop at dawn.', x + 16, y + h - 13, 'italic 13px Georgia, serif', '#6e5636');
 }
 
 function drawNarration(ctx, state) {
@@ -212,6 +221,60 @@ function drawTelegraphPanel(ctx, state) {
   text(ctx, 'TELEGRAPH KEY — tap / hold', b.x + b.w / 2, b.y + 64 + (state.teleHeld ? 5 : 0), 'bold 16px Georgia, serif', '#fff6e0', 'center');
   text(ctx, 'Space bar works too. A wrong signal resets the letter.', p.x + p.w / 2, p.y + p.h - 24, 'italic 13.5px Georgia, serif', '#6e5636', 'center');
 }
+function drawStampPanel(ctx, state) {
+  const p = PANELS.stamps;
+  panelShell(ctx, p, 'Parcel Stamp Press', 'Stamp each parcel with its own town stamp — the drawer holds something useful.');
+  PARCELS.forEach((parcel, i) => {
+    const px = p.x + 52 + i * 178, py = p.y + 96, done = state.stampsDone || i < (state.stampIndex || 0);
+    const current = !state.stampsDone && i === (state.stampIndex || 0);
+    fillRound(ctx, px, py, 158, 118, 10, done ? '#e6d3a8' : '#c9a86a');
+    strokeRound(ctx, px, py, 158, 118, 10, current ? '#c0392b' : '#8a6420', current ? 4 : 2.5);
+    line(ctx, px, py + 59, px + 158, py + 59, '#8e2f38', 5); line(ctx, px + 79, py, px + 79, py + 118, '#8e2f38', 5);
+    fillRound(ctx, px + 24, py + 34, 110, 44, 5, '#fff6e0'); strokeRound(ctx, px + 24, py + 34, 110, 44, 5, '#b98a3e', 2);
+    text(ctx, 'TO:', px + 79, py + 47, 'bold 11px Georgia, serif', '#8a6a34', 'center');
+    text(ctx, parcel.town, px + 79, py + 66, 'bold 19px Georgia, serif', '#22364e', 'center');
+    if (done) {
+      ctx.save(); ctx.translate(px + 116, py + 92); ctx.rotate(-0.22);
+      ring(ctx, 0, 0, 27, '#2e7a4a', 4); text(ctx, parcel.town, 0, -3, 'bold 10px Georgia, serif', '#2e7a4a', 'center');
+      text(ctx, 'NIGHT MAIL ✓', 0, 10, 'bold 8px Georgia, serif', '#2e7a4a', 'center'); ctx.restore();
+    } else if (current) text(ctx, '▼ stamp me ▼', px + 79, py + 132, 'bold 14px Georgia, serif', '#c0392b', 'center');
+  });
+  const current = PARCELS[state.stampIndex || 0];
+  text(ctx, state.stampsDone ? 'All stamped! The press drawer popped open — oil can in your satchel ✓'
+    : current ? `${current.label} — ${current.note}` : '',
+    p.x + p.w / 2, p.y + 262, 'bold 16px Georgia, serif', state.stampsDone ? '#2e7a4a' : '#33475e', 'center');
+  text(ctx, 'Choose the matching town stamp:', p.x + p.w / 2, p.y + 292, 'italic 14.5px Georgia, serif', '#6e5636', 'center');
+  for (const b of panelButtons(state).filter((btn) => btn.id.startsWith('stamp-'))) {
+    fillRound(ctx, b.x, b.y, b.w, b.h, 12, '#a8323e'); strokeRound(ctx, b.x, b.y, b.w, b.h, 12, '#ffd970', 3);
+    ring(ctx, b.x + b.w / 2, b.y + 34, 24, '#fff6e0', 3.5);
+    text(ctx, '✉', b.x + b.w / 2, b.y + 35, 'bold 19px Georgia, serif', '#fff6e0', 'center');
+    text(ctx, b.label, b.x + b.w / 2, b.y + 68, 'bold 16px Georgia, serif', '#fff6e0', 'center');
+  }
+  text(ctx, `Parcels stamped: ${state.stampsDone ? 3 : (state.stampIndex || 0)} / 3`, p.x + p.w / 2, p.y + p.h - 20, 'bold 15px Georgia, serif', '#7a4a20', 'center');
+}
+function drawSignalPanel(ctx, state) {
+  const p = PANELS.signal;
+  panelShell(ctx, p, 'Signal Lamp · Window Reply', 'The trackside signal is waiting. Flash A — dot · dash.');
+  // Night window with the trackside signal answering.
+  fillRound(ctx, p.x + 60, p.y + 84, p.w - 120, 128, 14, '#1c3060'); strokeRound(ctx, p.x + 60, p.y + 84, p.w - 120, 128, 14, '#e8b64c', 3);
+  for (let i = 0; i < 26; i++) circle(ctx, p.x + 84 + (i * 67) % (p.w - 160), p.y + 100 + (i * 37) % 70, 1.7, '#fff6e0');
+  circle(ctx, p.x + p.w - 130, p.y + 116, 17, '#fdf3d0');
+  line(ctx, p.x + 150, p.y + 212, p.x + 150, p.y + 140, '#101c2c', 7);
+  const lit = state.signalReplied || state.signalHeld;
+  circle(ctx, p.x + 150, p.y + 128, 17, lit ? '#ffd970' : '#57c785'); ring(ctx, p.x + 150, p.y + 128, 17, '#e8b64c', 3.5);
+  text(ctx, state.signalReplied ? 'TRACKSIDE: ACKNOWLEDGED ✓' : 'TRACKSIDE SIGNAL WAITING…', p.x + p.w / 2 + 40, p.y + 132, 'bold 19px Georgia, serif', lit ? '#ffd970' : '#a8d8b9', 'center');
+  text(ctx, 'A  =  DOT · DASH', p.x + p.w / 2 + 40, p.y + 168, 'bold 24px Georgia, serif', '#fff6e0', 'center');
+  const sent = (state.signalSent || []).map((sg) => (sg === 'dash' ? '—' : '·')).join('  ');
+  fillRound(ctx, p.x + 190, p.y + 196, p.w - 380, 44, 10, state.signalReplied ? '#a8d8b9' : '#22364e');
+  text(ctx, state.signalReplied ? 'REPLY SENT ✓' : (sent || '· —'), p.x + p.w / 2, p.y + 219, 'bold 23px Georgia, serif', state.signalReplied ? '#1e4a2e' : '#ffd970', 'center');
+  const b = panelButtons(state).find((btn) => btn.id === 'signal-key');
+  fillRound(ctx, b.x, b.y + (state.signalHeld ? 5 : 0), b.w, b.h, 16, state.signalHeld ? '#8a6420' : '#274b63');
+  strokeRound(ctx, b.x, b.y + (state.signalHeld ? 5 : 0), b.w, b.h, 16, '#ffd970', 3.5);
+  circle(ctx, b.x + b.w / 2, b.y + 30 + (state.signalHeld ? 5 : 0), 17, state.signalHeld ? '#ffd970' : '#3d6a8a');
+  ring(ctx, b.x + b.w / 2, b.y + 30 + (state.signalHeld ? 5 : 0), 17, '#ffd970', 3);
+  text(ctx, 'SIGNAL LAMP — tap / hold', b.x + b.w / 2, b.y + 64 + (state.signalHeld ? 5 : 0), 'bold 16px Georgia, serif', '#fff6e0', 'center');
+  text(ctx, 'Short tap = dot · press and hold = dash · space bar works too', p.x + p.w / 2, p.y + p.h - 22, 'italic 13.5px Georgia, serif', '#6e5636', 'center');
+}
 function drawExaminePanel(ctx, state) {
   const p = PANELS.examine, card = EXAMINE[state.examineId];
   if (!card) return;
@@ -237,12 +300,12 @@ function drawJournalPanel(ctx, state) {
   const p = PANELS.journal;
   panelShell(ctx, p, 'Journal — Escape Checklist', 'What is done, what remains, and your medals');
   const done = {
-    search: state.searchedCoat, keypad: state.keypadOpen, safe: state.safeOpen,
-    padlock: state.padlockOpen, telegraph: state.telegraphWired,
+    search: state.searchedCoat, keypad: state.keypadOpen, stamps: state.stampsDone, safe: state.safeOpen,
+    padlock: state.padlockOpen, telegraph: state.telegraphWired, signal: state.signalReplied,
     chain: state.chainDropped, escape: state.screen === 'ending',
   };
   OBJECTIVES.forEach((objective, i) => {
-    const y = p.y + 104 + i * 34;
+    const y = p.y + 100 + i * 36;
     circle(ctx, p.x + 44, y, 12, done[objective.id] ? '#57c785' : '#e8dcc0');
     ring(ctx, p.x + 44, y, 12, '#8a6420', 2);
     text(ctx, done[objective.id] ? '✓' : String(i + 1), p.x + 44, y + 1, 'bold 13px Georgia, serif', done[objective.id] ? '#fff6e0' : '#6e5636', 'center');
@@ -251,11 +314,11 @@ function drawJournalPanel(ctx, state) {
   line(ctx, p.x + 330, p.y + 88, p.x + 330, p.y + p.h - 30, '#d8c8a8', 2);
   text(ctx, 'MEDALS', p.x + 356, p.y + 100, 'bold 14px Georgia, serif', '#a8323e');
   ACHIEVEMENTS.forEach((achievement, i) => {
-    const y = p.y + 128 + i * 34, earned = state.achievements.includes(achievement.id);
+    const y = p.y + 122 + i * 26, earned = state.achievements.includes(achievement.id);
     text(ctx, earned ? '🏅' : '○', p.x + 362, y, '15px Georgia, serif', earned ? '#e8b64c' : '#b8a888', 'center');
     text(ctx, achievement.name, p.x + 384, y, 'bold 14.5px Georgia, serif', earned ? '#22364e' : '#a89878');
   });
-  text(ctx, `Time ${formatClock(state.seconds)} · moves ${state.moves} · hints ${state.hintsUsed} / 3`, p.x + 44, p.y + p.h - 28, 'bold 15px Georgia, serif', '#6e5636');
+  text(ctx, `Time ${formatClock(state.seconds)} · moves ${state.moves} · hints ${state.hintsUsed} / 3 · 🐾 keepsakes ${(state.keepsakes || []).length}/${KEEPSAKES.length}`, p.x + 44, p.y + p.h - 28, 'bold 15px Georgia, serif', '#6e5636');
 }
 function drawIntro(ctx, state) {
   const p = PANELS.intro;
@@ -287,7 +350,7 @@ function drawEnding(ctx, state) {
   const stats = [
     ['Escape time', formatClock(state.seconds)], ['Moves', String(state.moves)],
     ['Hints used', `${state.hintsUsed} / 3`], ['Locks cleared', '3 / 3'],
-    ['Score', String(result.score)], ['Medals', `${state.achievements.length} / ${ACHIEVEMENTS.length}`],
+    ['Score', String(result.score)], ['Medals · Keepsakes', `${state.achievements.length}/${ACHIEVEMENTS.length} · 🐾 ${(state.keepsakes || []).length}/5`],
   ];
   stats.forEach(([label, value], i) => {
     const sx = p.x + 292 + (i % 2) * 204, sy = p.y + 156 + Math.floor(i / 2) * 78;
@@ -296,14 +359,23 @@ function drawEnding(ctx, state) {
     text(ctx, value, sx + 94, sy + 42, 'bold 25px Georgia, serif', '#22364e', 'center');
   });
   const medals = ACHIEVEMENTS.filter((a) => state.achievements.includes(a.id)).map((a) => a.name);
-  wrapText(ctx, medals.length ? '🏅 ' + medals.join(' · ') : 'No medals this ride.', p.x + p.w / 2, p.y + 376, p.w - 88, 22, 'bold 14.5px Georgia, serif', '#6e5636', 'center');
+  wrapText(ctx, medals.length ? '🏅 ' + medals.join(' · ') : 'No medals this ride.', p.x + p.w / 2, p.y + 366, p.w - 80, 19, 'bold 13px Georgia, serif', '#6e5636', 'center');
   drawButton(ctx, panelButtons(state).find((b) => b.id === 'again'), true);
 }
 
 export function drawScene(ctx, state, t) {
   drawRoom(ctx, state, t, state.hoverId, state.focusId);
   if (state.screen !== 'ending') drawObjectiveCard(ctx, state);
+  if (state.conductorBubble && !state.panel && state.screen === 'play') {
+    const bx = 806, by = 96, bw = 300;
+    fillRound(ctx, bx, by, bw, 62, 16, 'rgba(255,246,224,0.97)'); strokeRound(ctx, bx, by, bw, 62, 16, '#8a6420', 3);
+    ctx.beginPath(); ctx.moveTo(bx + bw - 30, by + 52); ctx.lineTo(bx + bw + 16, by + 76); ctx.lineTo(bx + bw - 66, by + 60); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,246,224,0.97)'; ctx.fill();
+    wrapText(ctx, state.conductorBubble, bx + bw / 2, by + 20, bw - 30, 21, 'bold 15.5px Georgia, serif', '#33475e', 'center');
+  }
   if (state.panel === 'keypad') drawKeypadPanel(ctx, state);
+  else if (state.panel === 'stamps') drawStampPanel(ctx, state);
+  else if (state.panel === 'signal') drawSignalPanel(ctx, state);
   else if (state.panel === 'dial') drawDialPanel(ctx, state);
   else if (state.panel === 'sort') drawSortPanel(ctx, state);
   else if (state.panel === 'telegraph') drawTelegraphPanel(ctx, state);
