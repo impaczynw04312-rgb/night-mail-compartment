@@ -10,7 +10,23 @@ export const ITEMS = {
   screwdriver:{ name: 'Screwdriver',    short: 'DRIVER', colour: '#e86a6a' },
   teleSlip:   { name: 'Telegraph Slip', short: 'WIRE',   colour: '#d8c8f0' },
   matchbox:   { name: 'Matchbox',       short: 'MATCH',  colour: '#f0a860' },
+  signalLamp:{ name: 'Signal Lamp',    short: 'LAMP',   colour: '#ffd970' },
 };
+// The three parcels waiting on the stamp press, in press order.
+export const PARCELS = [
+  { town: 'ASHBY',   label: 'Parcel for ASHBY',   note: '“Fragile — jam jars. Mind the corners.”' },
+  { town: 'BRIXHAM', label: 'Parcel for BRIXHAM', note: '“One pair of boots, polished for a wedding.”' },
+  { town: 'CORIN',   label: 'Parcel for CORIN',   note: '“Clock parts. Ticking, faintly, in a friendly way.”' },
+];
+export const STAMP_TOWNS = ['ASHBY', 'BRIXHAM', 'CORIN', 'DUNSMORE'];
+// Lost-property keepsakes hidden around the compartment (optional, counted).
+export const KEEPSAKES = [
+  { id: 'pawCharm',  name: 'Paw Charm',       where: 'on the lower bunk, by Postmark the cat' },
+  { id: 'starBadge', name: 'Star Badge',      where: 'pinned by the washstand mirror' },
+  { id: 'toyTrain',  name: 'Toy Night Mail',  where: 'derailed gently on the scarlet rug' },
+  { id: 'rareStamp', name: 'Inverted Stamp',  where: 'stuck to the RETURNS pigeonhole' },
+  { id: 'whistle',   name: "Conductor's Whistle", where: 'dangling from the coat pocket' },
+];
 export const EXAMINE = {
   ticket: {
     title: 'Ticket Stub — punched with a star',
@@ -42,6 +58,11 @@ export const EXAMINE = {
     lines: ['“SAFE DIAL — the towns keep count:', '', 'ASHBY 18 → BRIXHAM 42 → CORIN 07', '',
       'Turn, settle, turn. Mind the ticks.”'],
   },
+  routeMap: {
+    title: 'Route Map — pins and string',
+    lines: ['VELMORA → ASHBY → BRIXHAM →', 'CORIN → DUNSMORE → BORDER', '',
+      'Red string, brass pins, and a note:', '“Trackside signal answers A —', 'dot · dash — before it lets', 'the chain relay go. — I.V.”'],
+  },
   poster: {
     title: 'Poster — “Write home by Night Mail!”',
     lines: ['A scarlet train races a gold moon', 'across a teal night. Beneath, in', 'cheerful capitals:', '',
@@ -51,16 +72,18 @@ export const EXAMINE = {
 export const OBJECTIVES = [
   { id: 'search',   label: 'Search the compartment' },
   { id: 'keypad',   label: 'Lock 1 · Crack the door keypad' },
+  { id: 'stamps',   label: 'Stamp the 3 parcels on the press' },
   { id: 'safe',     label: 'Open the mail safe (rotary dial)' },
   { id: 'padlock',  label: 'Lock 2 · Oil & unlock the padlock' },
   { id: 'telegraph',label: 'Wire the telegraph relay (letter K)' },
+  { id: 'signal',   label: 'Flash the signal-lamp reply (A)' },
   { id: 'chain',    label: 'Lock 3 · Drop the door chain via the vent' },
   { id: 'escape',   label: 'Open the door before the border stop' },
 ];
 export const HINTS = [
   'Hint 1 — Search everything that glints: the conductor’s coat, the bunk pillow and the mail sacks each hide something.',
   'Hint 2 — The ticket says the door code is “when we left”. The timetable on the wall gives Velmora’s departure time: four digits.',
-  'Hint 3 — Sort the pigeonhole envelopes A→D for the safe dial (18 · 42 · 07). The safe holds oil and a screwdriver: oil the padlock, wire K (dash·dot·dash) on the telegraph, then unscrew the vent to reach the chain release.',
+  'Hint 3 — Stamp the three parcels with their town stamps: the press drawer holds the oil. Sort the pigeonholes A→D for the safe dial (18 · 42 · 07); the safe holds a screwdriver, telegraph slip and signal lamp. Oil the padlock, wire K (dash·dot·dash), flash A (dot·dash) at the window, then unscrew the vent.',
 ];
 export const ACHIEVEMENTS = [
   { id: 'firstSearch', name: 'Pocketful of Clues', desc: 'Search the conductor’s coat' },
@@ -73,6 +96,11 @@ export const ACHIEVEMENTS = [
   { id: 'chainDone',   name: 'Chain Reaction',     desc: 'Drop the door chain' },
   { id: 'noHints',     name: 'Unaided',            desc: 'Escape without a hint' },
   { id: 'swift',       name: 'Before the Border',  desc: 'Escape in under five minutes' },
+  { id: 'stamped',     name: 'Stamp of Approval',  desc: 'Stamp all three parcels' },
+  { id: 'ticketsPlease', name: 'Tickets, Please',  desc: 'Show your ticket at inspection' },
+  { id: 'signalDone',  name: 'Signal Answered',    desc: 'Flash the lamp reply A' },
+  { id: 'catFriend',   name: "Postmark's Friend",  desc: 'Pet the compartment cat' },
+  { id: 'lostFound',   name: 'Lost & Found',       desc: 'Find all 5 keepsakes' },
 ];
 export const STATION_SIGNS = ['VELMORA 21:47', 'ASHBY 18', 'BRIXHAM 42', 'CORIN 07', 'DUNSMORE', 'BORDER → DAWN'];
 export const SORT_TOWNS = ['ASHBY', 'BRIXHAM', 'CORIN', 'DUNSMORE'];
@@ -81,6 +109,7 @@ export const INTRO = [
   'mail compartment. The train is rolling, the lamp',
   'is lit — and the door is locked three ways:',
   'a keypad, a padlock, and a heavy chain.',
+  'Postmark the cat is watching. So is the conductor.',
   '',
   'The border stop comes at dawn. Get out first.',
 ];
