@@ -55,3 +55,9 @@ export const sfxSort = () => noiseBurst(0.08, 0.12, 500);
 export const sfxPaper = () => noiseBurst(0.14, 0.08, 900);
 export const sfxWhistle = () => { tone(988, 0.5, 'sine', 0.10, 1175); tone(1319, 0.5, 'sine', 0.07, 1568); };
 export const sfxWin = () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.34, 'triangle', 0.18, null, i * 0.14)); sfxWhistle(); };
+
+export const sfxStamp = () => { noiseBurst(0.09, 0.30, 320); tone(140, 0.14, 'triangle', 0.22, 70, 0.01); };
+export const sfxSignal = (long) => tone(long ? 880 : 1175, long ? 0.30 : 0.12, 'sine', 0.10);
+export const sfxMeow = () => { tone(720, 0.16, 'sawtooth', 0.045, 980); tone(980, 0.20, 'sawtooth', 0.04, 620, 0.15); };
+export const sfxKnock = () => { noiseBurst(0.05, 0.22, 500); noiseBurst(0.05, 0.22, 500, 0.18); };
+export const sfxSparkle = () => { tone(1568, 0.10, 'triangle', 0.12); tone(2093, 0.14, 'triangle', 0.10, null, 0.07); };
