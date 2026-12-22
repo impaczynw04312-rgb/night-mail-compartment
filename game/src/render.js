@@ -1,11 +1,13 @@
 // render.js — everything around the room: the HUD (timer to the border,
-// moves, the three locks), the objective card, narration, and the close-up
-// panels that keep the room visible behind them — keypad, rotary dial,
-// pigeonhole sort, telegraph key, examine cards, journal and the dawn ending.
+// difficulty mode, moves, the three locks), the objective card with live
+// system counters, narration, and the close-up panels that keep the room
+// visible behind them — keypad, cipher wheel, customs scale & declaration,
+// points levers, conductor dialogue, rotary dial, pigeonhole sort,
+// telegraph key, signal lamp, examine cards, journal and the dawn ending.
 import { drawRoom } from './room.js';
 import { drawInventoryBar, drawItemIcon } from './inventory.js';
-import { EXAMINE, OBJECTIVES, ACHIEVEMENTS, SORT_TOWNS, INTRO, PARCELS, STAMP_TOWNS, KEEPSAKES } from './story.js';
-import { locksCleared, nextObjective, gradeEscape } from './puzzles.js';
+import { EXAMINE, OBJECTIVES, ACHIEVEMENTS, SORT_TOWNS, INTRO, PARCELS, STAMP_TOWNS, KEEPSAKES, DIALOGUE, DIFFICULTIES, POINTS_TOWNS } from './story.js';
+import { locksCleared, nextObjective, gradeEscape, cipherPreview, CIPHER_CIPHERTEXT, POINTS_ORDER, PARCEL_WEIGHTS_TENTHS } from './puzzles.js';
 import { fillRound, strokeRound, circle, ring, line, text, wrapText, formatClock, clamp } from './util.js';
 
 const INK = '#2a1c14';
@@ -17,8 +19,12 @@ export const PANELS = {
   sort:      { x: 330, y: 102, w: 620, h: 452 },
   telegraph: { x: 356, y: 128, w: 568, h: 404 },
   examine:   { x: 318, y: 92,  w: 560, h: 472 },
-  journal:   { x: 322, y: 84,  w: 636, h: 492 },
-  intro:     { x: 322, y: 118, w: 636, h: 424 },
+  cipher:    { x: 296, y: 84,  w: 688, h: 488 },
+  scale:     { x: 296, y: 84,  w: 688, h: 488 },
+  points:    { x: 326, y: 92,  w: 628, h: 468 },
+  dialogue:  { x: 326, y: 104, w: 628, h: 452 },
+  journal:   { x: 252, y: 74,  w: 776, h: 514 },
+  intro:     { x: 302, y: 92,  w: 676, h: 476 },
   ending:    { x: 76,  y: 84,  w: 724, h: 496 },
 };
 
@@ -31,12 +37,20 @@ export function panelButtons(state) {
   ];
   if (state.screen === 'intro') {
     const p = PANELS.intro;
-    buttons.push({ id: 'begin', x: p.x + p.w / 2 - 130, y: p.y + p.h - 76, w: 260, h: 54, label: 'Begin the Escape' });
+    Object.keys(DIFFICULTIES).forEach((mode, i) => {
+      buttons.push({ id: 'mode-' + mode, x: p.x + 40 + i * 204, y: p.y + p.h - 148, w: 192, h: 52, label: DIFFICULTIES[mode].name });
+    });
+    if (state.hasSave) {
+      buttons.push({ id: 'continue', x: p.x + p.w / 2 - 272, y: p.y + p.h - 76, w: 260, h: 54, label: '▶ Continue Saved Escape' });
+      buttons.push({ id: 'begin', x: p.x + p.w / 2 + 12, y: p.y + p.h - 76, w: 260, h: 54, label: 'New Escape' });
+    } else {
+      buttons.push({ id: 'begin', x: p.x + p.w / 2 - 130, y: p.y + p.h - 76, w: 260, h: 54, label: 'Begin the Escape' });
+    }
     return buttons;
   }
   if (state.screen === 'ending') {
     const p = PANELS.ending;
-    buttons.push({ id: 'again', x: p.x + p.w / 2 - 130, y: p.y + p.h - 74, w: 260, h: 52, label: 'Ride Again' });
+    buttons.push({ id: 'again', x: p.x + p.w / 2 - 130, y: p.y + p.h - 62, w: 260, h: 52, label: 'Ride Again' });
     return buttons;
   }
   const panel = state.panel;
@@ -71,6 +85,29 @@ export function panelButtons(state) {
     buttons.push({ id: 'signal-key', x: p.x + p.w / 2 - 150, y: p.y + 252, w: 300, h: 84, label: 'SIGNAL LAMP — tap / hold' });
   } else if (panel === 'telegraph') {
     buttons.push({ id: 'tele-key', x: p.x + p.w / 2 - 150, y: p.y + 238, w: 300, h: 84, label: 'TELEGRAPH KEY — tap / hold' });
+  } else if (panel === 'cipher') {
+    buttons.push({ id: 'cipher-minus5', x: p.x + 48, y: p.y + p.h - 84, w: 84, h: 52, label: '−5' });
+    buttons.push({ id: 'cipher-minus1', x: p.x + 142, y: p.y + p.h - 84, w: 84, h: 52, label: '◀ −1' });
+    buttons.push({ id: 'cipher-plus1', x: p.x + p.w - 226, y: p.y + p.h - 84, w: 84, h: 52, label: '+1 ▶' });
+    buttons.push({ id: 'cipher-plus5', x: p.x + p.w - 132, y: p.y + p.h - 84, w: 84, h: 52, label: '+5' });
+    buttons.push({ id: 'cipher-read', x: p.x + p.w / 2 - 100, y: p.y + p.h - 84, w: 200, h: 52, label: 'Read the Letter' });
+  } else if (panel === 'scale') {
+    PARCELS.forEach((parcel, i) => {
+      buttons.push({ id: 'weigh-' + i, x: p.x + 52 + i * 196, y: p.y + 238, w: 176, h: 46, label: '⚖ Weigh ' + parcel.town });
+    });
+    buttons.push({ id: 'decl-ones-minus', x: p.x + 98, y: p.y + 352, w: 52, h: 48, label: '−1' });
+    buttons.push({ id: 'decl-ones-plus', x: p.x + 154, y: p.y + 352, w: 52, h: 48, label: '+1' });
+    buttons.push({ id: 'decl-tenths-minus', x: p.x + 284, y: p.y + 352, w: 52, h: 48, label: '−0.1' });
+    buttons.push({ id: 'decl-tenths-plus', x: p.x + 340, y: p.y + 352, w: 52, h: 48, label: '+0.1' });
+    buttons.push({ id: 'declare', x: p.x + p.w - 176, y: p.y + 348, w: 160, h: 56, label: 'Declare & Seal' });
+  } else if (panel === 'points') {
+    POINTS_TOWNS.forEach((town, i) => {
+      buttons.push({ id: 'lever-' + town, x: p.x + 44 + i * 140, y: p.y + 196, w: 124, h: 176, label: town });
+    });
+  } else if (panel === 'dialogue') {
+    DIALOGUE.forEach((topic, i) => {
+      buttons.push({ id: 'topic-' + topic.id, x: p.x + 216, y: p.y + 104 + i * 64, w: 368, h: 52, label: topic.topic });
+    });
   }
   return buttons;
 }
@@ -96,9 +133,10 @@ function drawHud(ctx, state) {
   grad.addColorStop(0, '#2c2138'); grad.addColorStop(1, '#1a1226');
   ctx.fillStyle = grad; ctx.fillRect(0, 0, 1280, 52);
   line(ctx, 0, 52, 1280, 52, '#e8b64c', 3);
-  text(ctx, '✉ THE NIGHT MAIL COMPARTMENT', 18, 27, 'bold 19px Georgia, serif', '#ffd970');
+  text(ctx, '✉ THE NIGHT MAIL COMPARTMENT', 18, 22, 'bold 19px Georgia, serif', '#ffd970');
+  text(ctx, `★ ${DIFFICULTIES[state.difficulty]?.name || 'Mail Clerk'} shift · autosaves`, 20, 43, 'bold 10.5px Georgia, serif', '#b8a888');
   // Border countdown + elapsed + moves.
-  const toBorder = Math.max(0, 900 - state.seconds);
+  const toBorder = Math.max(0, (state.borderSeconds || 900) - state.seconds);
   fillRound(ctx, 432, 7, 252, 38, 19, '#3d2c4e'); strokeRound(ctx, 432, 7, 252, 38, 19, '#8a6420', 2);
   text(ctx, `⏱ ${formatClock(state.seconds)}   ·   border in ${formatClock(toBorder)}`, 558, 27, 'bold 15.5px Georgia, serif', '#f7ead0', 'center');
   text(ctx, `moves ${state.moves} · 🐾 ${(state.keepsakes || []).length}/5`, 798, 27, 'bold 13.5px Georgia, serif', '#ffd970', 'right');
@@ -125,8 +163,9 @@ function drawObjectiveCard(ctx, state) {
   text(ctx, `locks ${locksCleared(state)} / 3`, x + w - 16, y + 20, 'bold 13px Georgia, serif', '#33475e', 'right');
   const current = OBJECTIVES.find((o) => o.id === nextObjective(state));
   wrapText(ctx, current ? current.label : 'Escape!', x + 16, y + 44, w - 32, 21, 'bold 18px Georgia, serif', '#22364e');
-  text(ctx, `✉ parcels stamped ${state.stampsDone ? 3 : (state.stampIndex || 0)}/3   🐾 keepsakes ${(state.keepsakes || []).length}/5   ${state.signalReplied ? '🔦 signal ✓' : '🔦 signal —'}`, x + 16, y + h - 30, 'bold 13.5px Georgia, serif', '#7a4a20');
-  text(ctx, 'Escape before the border stop at dawn.', x + 16, y + h - 13, 'italic 13px Georgia, serif', '#6e5636');
+  const weighed = (state.weighed || []).filter(Boolean).length;
+  text(ctx, `stamped ${state.stampsDone ? 3 : (state.stampIndex || 0)}/3 · weighed ${weighed}/3 · cipher ${state.cipherDecoded ? '✓' : '—'} · customs ${state.customsDone ? '✓' : '—'}`, x + 16, y + h - 30, 'bold 13.5px Georgia, serif', '#7a4a20');
+  text(ctx, `points ${state.pointsSet ? '✓' : '—'} · signal ${state.signalReplied ? '✓' : '—'} · keepsakes ${(state.keepsakes || []).length}/5 · dawn deadline`, x + 16, y + h - 13, 'bold 13px Georgia, serif', '#6e5636');
 }
 
 function drawNarration(ctx, state) {
@@ -275,6 +314,156 @@ function drawSignalPanel(ctx, state) {
   text(ctx, 'SIGNAL LAMP — tap / hold', b.x + b.w / 2, b.y + 64 + (state.signalHeld ? 5 : 0), 'bold 16px Georgia, serif', '#fff6e0', 'center');
   text(ctx, 'Short tap = dot · press and hold = dash · space bar works too', p.x + p.w / 2, p.y + p.h - 22, 'italic 13.5px Georgia, serif', '#6e5636', 'center');
 }
+
+function drawCipherPanel(ctx, state) {
+  const p = PANELS.cipher;
+  panelShell(ctx, p, 'Cipher Wheel · Passenger Letter', '“Shift the wheel by my berth.” — I.V.  ·  Turn until the letter reads plain.');
+  // The great brass wheel: outer ring fixed, inner ring turns with the shift.
+  const cx = p.x + 168, cy = p.y + 212, shift = state.cipherShift || 0;
+  circle(ctx, cx, cy, 118, '#274b63'); ring(ctx, cx, cy, 118, '#e8b64c', 6);
+  circle(ctx, cx, cy, 86, '#f7ead0'); ring(ctx, cx, cy, 86, '#8a6420', 3);
+  circle(ctx, cx, cy, 52, '#2e7a72'); ring(ctx, cx, cy, 52, '#e8b64c', 4);
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 - Math.PI / 2;
+    text(ctx, String.fromCharCode(65 + i), cx + Math.cos(a) * 102, cy + Math.sin(a) * 102, 'bold 14px Georgia, serif', '#f7ead0', 'center');
+    const b = a + shift * (Math.PI * 2 / 26);
+    text(ctx, String.fromCharCode(65 + i), cx + Math.cos(b) * 69, cy + Math.sin(b) * 69, 'bold 13px Georgia, serif', '#a8323e', 'center');
+  }
+  ctx.beginPath(); ctx.moveTo(cx - 10, cy - 134); ctx.lineTo(cx + 10, cy - 134); ctx.lineTo(cx, cy - 118); ctx.closePath();
+  ctx.fillStyle = '#c0392b'; ctx.fill();
+  circle(ctx, cx, cy, 30, '#e8b64c'); ring(ctx, cx, cy, 30, INK, 2.5);
+  text(ctx, state.cipherDecoded ? '✓' : String(shift), cx, cy + 1, 'bold 26px Georgia, serif', '#7a4a20', 'center');
+  text(ctx, 'WHEEL SHIFT', cx, cy + 148, 'bold 12px Georgia, serif', '#8a6420', 'center');
+  // Ciphertext and the live reading at this wheel setting.
+  const tx = p.x + 322, tw = p.w - 356;
+  text(ctx, 'THE LETTER, AS SEALED:', tx, p.y + 96, 'bold 13px Georgia, serif', '#a8323e');
+  fillRound(ctx, tx, p.y + 110, tw, 74, 10, '#efe0c0'); strokeRound(ctx, tx, p.y + 110, tw, 74, 10, '#b98a3e', 2.5);
+  wrapText(ctx, CIPHER_CIPHERTEXT, tx + 16, p.y + 132, tw - 32, 24, 'bold 17px Georgia, serif', '#6e5636');
+  text(ctx, state.cipherDecoded ? 'DECODED — THE LETTER READS:' : 'AT THIS SETTING IT READS:', tx, p.y + 212, 'bold 13px Georgia, serif', state.cipherDecoded ? '#2e7a4a' : '#a8323e');
+  fillRound(ctx, tx, p.y + 226, tw, 92, 10, state.cipherDecoded ? '#dff2e2' : '#22364e');
+  strokeRound(ctx, tx, p.y + 226, tw, 92, 10, state.cipherDecoded ? '#57c785' : '#e8b64c', 3);
+  wrapText(ctx, cipherPreview(shift), tx + 16, p.y + 250, tw - 32, 26, 'bold 18px Georgia, serif', state.cipherDecoded ? '#1e4a2e' : '#ffd970');
+  text(ctx, state.cipherDecoded
+    ? 'Points order learned. Declare the true weight, too.'
+    : 'Berth 7… a number you sleep in. ← → keys turn it.',
+    tx, p.y + 344, 'italic 14.5px Georgia, serif', '#6e5636');
+  for (const b of panelButtons(state).filter((btn) => btn.id.startsWith('cipher-'))) {
+    drawButton(ctx, b, b.id === 'cipher-read');
+  }
+}
+
+function drawScalePanel(ctx, state) {
+  const p = PANELS.scale;
+  panelShell(ctx, p, 'Customs Scale · Weigh & Declare', 'Stamped parcels only. Weigh every one, then declare the TRUE total.');
+  // Balance beam across the top, needle swinging to the last parcel weighed.
+  const cx = p.x + p.w / 2, beamY = p.y + 94;
+  const weighedIdx = (state.weighed || []).map((w, i) => (w ? i : -1)).filter((i) => i >= 0);
+  const last = weighedIdx.length ? weighedIdx[weighedIdx.length - 1] : -1;
+  const tilt = state.customsDone ? 0 : last >= 0 ? -0.03 - PARCEL_WEIGHTS_TENTHS[last] * 0.003 : 0.045;
+  line(ctx, cx, beamY + 54, cx, beamY - 14, '#8a6420', 8);
+  circle(ctx, cx, beamY - 20, 11, '#e8b64c'); ring(ctx, cx, beamY - 20, 11, INK, 2.5);
+  ctx.save(); ctx.translate(cx, beamY); ctx.rotate(tilt);
+  line(ctx, -196, 0, 196, 0, '#e8b64c', 7);
+  for (const side of [-196, 196]) {
+    line(ctx, side, 0, side - 30, 38, '#8a7a5e', 3); line(ctx, side, 0, side + 30, 38, '#8a7a5e', 3);
+    ctx.beginPath(); ctx.ellipse(side, 43, 38, 11, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#c99a44'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  if (last >= 0) {
+    fillRound(ctx, -228, 10, 64, 32, 6, '#c9a86a'); strokeRound(ctx, -228, 10, 64, 32, 6, '#2a1c14', 2.5); line(ctx, -228, 26, -164, 26, '#8e2f38', 4); line(ctx, -196, 10, -196, 42, '#8e2f38', 4);
+    text(ctx, PARCELS[last].town, -196, 27, 'bold 12px Georgia, serif', '#22364e', 'center');
+  }
+  for (let i = 0; i < 4; i++) { fillRound(ctx, 168 + i * 15, 22 - i * 6, 13, 20 + i * 6, 2, '#8a6420'); strokeRound(ctx, 168 + i * 15, 22 - i * 6, 13, 20 + i * 6, 2, INK, 2.5); }
+  ctx.restore();
+  fillRound(ctx, cx - 86, beamY + 56, 172, 38, 10, state.customsDone ? '#a8d8b9' : '#22364e');
+  strokeRound(ctx, cx - 86, beamY + 56, 172, 38, 10, '#e8b64c', 3);
+  text(ctx, state.customsDone ? 'SEALED 7.3 kg ✓' : last >= 0 ? `${PARCELS[last].town}: ${(PARCEL_WEIGHTS_TENTHS[last] / 10).toFixed(1)} kg` : '⚖ place a parcel…',
+    cx, beamY + 76, 'bold 19px Georgia, serif', state.customsDone ? '#1e4a2e' : '#ffd970', 'center');
+  // Parcel cards with weigh buttons.
+  PARCELS.forEach((parcel, i) => {
+    const px = p.x + 52 + i * 196, py = p.y + 196, done = (state.weighed || [])[i];
+    fillRound(ctx, px, py, 176, 34, 8, done ? '#dff2e2' : '#efe0c0');
+    strokeRound(ctx, px, py, 176, 34, 8, done ? '#57c785' : '#b98a3e', 2.5);
+    text(ctx, done ? `${parcel.town} · ${(PARCEL_WEIGHTS_TENTHS[i] / 10).toFixed(1)} kg ✓` : `${parcel.town} · unweighed`,
+      px + 88, py + 18, 'bold 15px Georgia, serif', done ? '#1e4a2e' : '#6e5636', 'center');
+  });
+  for (const b of panelButtons(state).filter((btn) => btn.id.startsWith('weigh-'))) drawButton(ctx, b, false);
+  // Declaration steppers + seal.
+  line(ctx, p.x + 40, p.y + 306, p.x + p.w - 40, p.y + 306, '#d8c8a8', 2);
+  text(ctx, 'CUSTOMS DECLARATION — total weight:', p.x + 52, p.y + 330, 'bold 16px Georgia, serif', '#33475e');
+  const ones = state.declOnes || 0, tenths = state.declTenths || 0;
+  fillRound(ctx, p.x + 40, p.y + 352, 52, 48, 10, '#22364e'); strokeRound(ctx, p.x + 40, p.y + 352, 52, 48, 10, '#e8b64c', 3);
+  text(ctx, String(ones), p.x + 66, p.y + 377, 'bold 30px Georgia, serif', '#ffd970', 'center');
+  text(ctx, '.', p.x + 216, p.y + 380, 'bold 30px Georgia, serif', '#33475e', 'center');
+  fillRound(ctx, p.x + 226, p.y + 352, 52, 48, 10, '#22364e'); strokeRound(ctx, p.x + 226, p.y + 352, 52, 48, 10, '#e8b64c', 3);
+  text(ctx, String(tenths), p.x + 252, p.y + 377, 'bold 30px Georgia, serif', '#ffd970', 'center');
+  text(ctx, `= ${ones}.${tenths} kg`, p.x + 452, p.y + 377, 'bold 24px Georgia, serif', state.customsDone ? '#2e7a4a' : '#a8323e', 'center');
+  for (const b of panelButtons(state).filter((btn) => btn.id.startsWith('decl-') || btn.id === 'declare')) {
+    drawButton(ctx, b, b.id === 'declare');
+  }
+  text(ctx, state.customsDone
+    ? 'True weight declared — the stamp-press drawer popped open: oil can in your satchel ✓'
+    : 'A false declaration keeps the drawer sealed. Add the three scale readings.',
+    p.x + p.w / 2, p.y + p.h - 28, 'italic 14.5px Georgia, serif', state.customsDone ? '#2e7a4a' : '#6e5636', 'center');
+}
+
+function drawPointsPanel(ctx, state) {
+  const p = PANELS.points;
+  panelShell(ctx, p, 'Points Levers · Signal Frame', 'Pull the town levers in the cipher letter’s order. A wrong pull springs them all back.');
+  fillRound(ctx, p.x + 64, p.y + 84, p.w - 128, 52, 12, state.pointsSet ? '#dff2e2' : '#22364e');
+  strokeRound(ctx, p.x + 64, p.y + 84, p.w - 128, 52, 12, state.pointsSet ? '#57c785' : '#e8b64c', 3);
+  text(ctx, state.pointsSet ? 'POINTS SET — CHAIN RELAY FREE ✓'
+    : `Letter order: ${POINTS_ORDER.join('  →  ')}   ·   pulled: ${(state.pointsPulled || []).join(' → ') || '—'}`,
+    p.x + p.w / 2, p.y + 111, 'bold 17px Georgia, serif', state.pointsSet ? '#1e4a2e' : '#ffd970', 'center');
+  const handleColours = ['#e84a4a', '#e8a83e', '#57c785', '#6ab8e8'];
+  for (const b of panelButtons(state).filter((btn) => btn.id.startsWith('lever-'))) {
+    const town = b.label, i = POINTS_TOWNS.indexOf(town);
+    const pulled = state.pointsSet || (state.pointsPulled || []).includes(town);
+    fillRound(ctx, b.x, b.y, b.w, b.h, 12, pulled ? '#dff2e2' : '#efe0c0');
+    strokeRound(ctx, b.x, b.y, b.w, b.h, 12, pulled ? '#57c785' : '#8a6420', 3);
+    // Lever slot and hauled handle.
+    fillRound(ctx, b.x + b.w / 2 - 7, b.y + 34, 14, 96, 6, '#333a44'); strokeRound(ctx, b.x + b.w / 2 - 7, b.y + 34, 14, 96, 6, INK, 2.5);
+    const hy = pulled ? b.y + 118 : b.y + 44;
+    line(ctx, b.x + b.w / 2, b.y + 130, b.x + b.w / 2, hy, '#c8ccd4', 7);
+    circle(ctx, b.x + b.w / 2, hy, 19, handleColours[i]); ring(ctx, b.x + b.w / 2, hy, 19, INK, 3);
+    circle(ctx, b.x + b.w / 2 - 6, hy - 6, 5, 'rgba(255,255,255,0.65)');
+    text(ctx, town, b.x + b.w / 2, b.y + 152, 'bold 16px Georgia, serif', '#22364e', 'center');
+    text(ctx, pulled ? 'PULLED ✓' : 'pull', b.x + b.w / 2, b.y + 168, 'italic 12.5px Georgia, serif', pulled ? '#2e7a4a' : '#8a7a5e', 'center');
+  }
+  text(ctx, 'The chain release in the vent will not move until the points agree with the letter.',
+    p.x + p.w / 2, p.y + p.h - 30, 'italic 14.5px Georgia, serif', '#6e5636', 'center');
+}
+
+function drawDialoguePanel(ctx, state) {
+  const p = PANELS.dialogue;
+  panelShell(ctx, p, 'Conductor Ilya Vane · Porthole', 'He is not letting you out — but he will talk. Ask all three.');
+  // Vane's face, large.
+  const fx = p.x + 108, fy = p.y + 168;
+  circle(ctx, fx, fy, 78, '#16264e'); ring(ctx, fx, fy, 78, '#e8b64c', 6);
+  ctx.save(); ctx.beginPath(); ctx.arc(fx, fy, 74, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#f2c184'; ctx.fillRect(fx - 78, fy - 78, 156, 156);
+  circle(ctx, fx, fy + 16, 52, '#f6c79a');
+  fillRound(ctx, fx - 58, fy - 62, 116, 28, 10, '#22364e'); strokeRound(ctx, fx - 58, fy - 62, 116, 28, 10, INK, 2.5); fillRound(ctx, fx - 42, fy - 92, 84, 34, 12, '#274b63');
+  circle(ctx, fx, fy - 48, 10, '#ffd970'); text(ctx, '✉', fx, fy - 47, 'bold 11px Georgia, serif', '#7a4a20', 'center');
+  for (const dx of [-20, 20]) { circle(ctx, fx + dx, fy + 6, 5.5, '#22364e'); line(ctx, fx + dx - 11, fy - 10, fx + dx + 11, fy - 13, '#5e3a26', 6); }
+  ctx.beginPath(); ctx.ellipse(fx, fy + 38, 28, 11, 0, 0, Math.PI * 2); ctx.fillStyle = '#e8e2d4'; ctx.fill();
+  circle(ctx, fx - 34, fy + 26, 10, 'rgba(232,120,110,0.5)'); circle(ctx, fx + 34, fy + 26, 10, 'rgba(232,120,110,0.5)');
+  fillRound(ctx, fx - 50, fy + 58, 100, 34, 8, '#274b63'); strokeRound(ctx, fx - 50, fy + 58, 100, 34, 8, INK, 2.5);
+  ctx.restore();
+  text(ctx, 'ILYA VANE', fx, fy + 104, 'bold 14px Georgia, serif', '#a8323e', 'center');
+  text(ctx, `asked ${(state.topicsAsked || []).length}/3`, fx, fy + 126, 'italic 13px Georgia, serif', '#6e5636', 'center');
+  for (const b of panelButtons(state).filter((btn) => btn.id.startsWith('topic-'))) {
+    const asked = (state.topicsAsked || []).includes(b.id.slice(6));
+    fillRound(ctx, b.x, b.y, b.w, b.h, 12, asked ? '#dff2e2' : '#f7ead0');
+    strokeRound(ctx, b.x, b.y, b.w, b.h, 12, asked ? '#57c785' : '#8a6420', 2.5);
+    text(ctx, (asked ? '✓ ' : '💬 ') + b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, 'bold 17px Georgia, serif', '#33475e', 'center');
+  }
+  fillRound(ctx, p.x + 40, p.y + p.h - 132, p.w - 80, 96, 14, 'rgba(255,246,224,0.97)');
+  strokeRound(ctx, p.x + 40, p.y + p.h - 132, p.w - 80, 96, 14, '#8a6420', 3);
+  wrapText(ctx, state.dialogueAnswer || '“Well, M.? The dawn will not wait, and neither will customs.”',
+    p.x + 64, p.y + p.h - 104, p.w - 128, 24, 'bold 16.5px Georgia, serif', '#33475e');
+}
+
 function drawExaminePanel(ctx, state) {
   const p = PANELS.examine, card = EXAMINE[state.examineId];
   if (!card) return;
@@ -282,12 +471,18 @@ function drawExaminePanel(ctx, state) {
   // Big rendering of the item / document on the left.
   fillRound(ctx, p.x + 34, p.y + 96, 196, 250, 12, '#efe0c0');
   strokeRound(ctx, p.x + 34, p.y + 96, 196, 250, 12, '#b98a3e', 3);
-  const iconId = { ticket: 'ticket', photo: 'photo', sortCard: 'sortCard', teleSlip: 'teleSlip' }[state.examineId];
+  const iconId = { ticket: 'ticket', photo: 'photo', sortCard: 'sortCard', teleSlip: 'teleSlip', cipherLetter: 'cipherLetter', customsForm: 'customsForm' }[state.examineId];
   if (iconId) drawItemIcon(ctx, iconId, p.x + 132, p.y + 210, 3.1);
   else if (state.examineId === 'timetable') {
     text(ctx, '21:47', p.x + 132, p.y + 190, 'bold 52px Georgia, serif', '#a8323e', 'center');
     text(ctx, 'VELMORA', p.x + 132, p.y + 238, 'bold 20px Georgia, serif', '#33475e', 'center');
     text(ctx, 'departure', p.x + 132, p.y + 266, 'italic 15px Georgia, serif', '#6e5636', 'center');
+  } else if (state.examineId === 'routeMap') {
+    text(ctx, 'A ·—', p.x + 132, p.y + 196, 'bold 52px Georgia, serif', '#a8323e', 'center');
+    text(ctx, 'signal answers A', p.x + 132, p.y + 242, 'italic 15px Georgia, serif', '#6e5636', 'center');
+  } else if (state.examineId === 'poster') {
+    text(ctx, '✉', p.x + 132, p.y + 200, 'bold 64px Georgia, serif', '#a8323e', 'center');
+    text(ctx, 'write home!', p.x + 132, p.y + 248, 'italic 15px Georgia, serif', '#6e5636', 'center');
   } else {
     text(ctx, '18 · 42 · 07', p.x + 132, p.y + 200, 'bold 36px Georgia, serif', '#22364e', 'center');
     text(ctx, 'the towns keep count', p.x + 132, p.y + 244, 'italic 15px Georgia, serif', '#6e5636', 'center');
@@ -300,25 +495,27 @@ function drawJournalPanel(ctx, state) {
   const p = PANELS.journal;
   panelShell(ctx, p, 'Journal — Escape Checklist', 'What is done, what remains, and your medals');
   const done = {
-    search: state.searchedCoat, keypad: state.keypadOpen, stamps: state.stampsDone, safe: state.safeOpen,
+    search: state.searchedCoat && state.searchedSacks, keypad: state.keypadOpen, cipher: state.cipherDecoded,
+    stamps: state.stampsDone, customs: state.customsDone, safe: state.safeOpen,
     padlock: state.padlockOpen, telegraph: state.telegraphWired, signal: state.signalReplied,
-    chain: state.chainDropped, escape: state.screen === 'ending',
+    points: state.pointsSet, chain: state.chainDropped, escape: state.screen === 'ending',
   };
   OBJECTIVES.forEach((objective, i) => {
-    const y = p.y + 100 + i * 36;
-    circle(ctx, p.x + 44, y, 12, done[objective.id] ? '#57c785' : '#e8dcc0');
-    ring(ctx, p.x + 44, y, 12, '#8a6420', 2);
-    text(ctx, done[objective.id] ? '✓' : String(i + 1), p.x + 44, y + 1, 'bold 13px Georgia, serif', done[objective.id] ? '#fff6e0' : '#6e5636', 'center');
-    text(ctx, objective.label, p.x + 68, y, 'bold 17px Georgia, serif', done[objective.id] ? '#2e7a4a' : '#33475e');
+    const y = p.y + 94 + i * 32;
+    circle(ctx, p.x + 40, y, 11, done[objective.id] ? '#57c785' : '#e8dcc0');
+    ring(ctx, p.x + 40, y, 11, '#8a6420', 2);
+    text(ctx, done[objective.id] ? '✓' : String(i + 1), p.x + 40, y + 1, 'bold 12px Georgia, serif', done[objective.id] ? '#fff6e0' : '#6e5636', 'center');
+    text(ctx, objective.label, p.x + 62, y, 'bold 15.5px Georgia, serif', done[objective.id] ? '#2e7a4a' : '#33475e');
   });
-  line(ctx, p.x + 330, p.y + 88, p.x + 330, p.y + p.h - 30, '#d8c8a8', 2);
-  text(ctx, 'MEDALS', p.x + 356, p.y + 100, 'bold 14px Georgia, serif', '#a8323e');
+  line(ctx, p.x + 392, p.y + 84, p.x + 392, p.y + p.h - 52, '#d8c8a8', 2);
+  text(ctx, `MEDALS  ${state.achievements.length}/${ACHIEVEMENTS.length}`, p.x + 416, p.y + 94, 'bold 14px Georgia, serif', '#a8323e');
   ACHIEVEMENTS.forEach((achievement, i) => {
-    const y = p.y + 122 + i * 26, earned = state.achievements.includes(achievement.id);
-    text(ctx, earned ? '🏅' : '○', p.x + 362, y, '15px Georgia, serif', earned ? '#e8b64c' : '#b8a888', 'center');
-    text(ctx, achievement.name, p.x + 384, y, 'bold 14.5px Georgia, serif', earned ? '#22364e' : '#a89878');
+    const mx = p.x + 416 + Math.floor(i / 10) * 178, y = p.y + 122 + (i % 10) * 32;
+    const earned = state.achievements.includes(achievement.id);
+    text(ctx, earned ? '🏅' : '○', mx + 8, y, '15px Georgia, serif', earned ? '#e8b64c' : '#b8a888', 'center');
+    text(ctx, achievement.name, mx + 28, y, 'bold 13.5px Georgia, serif', earned ? '#22364e' : '#a89878');
   });
-  text(ctx, `Time ${formatClock(state.seconds)} · moves ${state.moves} · hints ${state.hintsUsed} / 3 · 🐾 keepsakes ${(state.keepsakes || []).length}/${KEEPSAKES.length}`, p.x + 44, p.y + p.h - 28, 'bold 15px Georgia, serif', '#6e5636');
+  text(ctx, `Mode ${DIFFICULTIES[state.difficulty]?.name || 'Mail Clerk'} · time ${formatClock(state.seconds)} · moves ${state.moves} · hints ${state.hintsUsed} / ${5} · 🐾 keepsakes ${(state.keepsakes || []).length}/${KEEPSAKES.length} · progress autosaves`, p.x + 40, p.y + p.h - 28, 'bold 14.5px Georgia, serif', '#6e5636');
 }
 function drawIntro(ctx, state) {
   const p = PANELS.intro;
@@ -330,9 +527,19 @@ function drawIntro(ctx, state) {
   ctx.fillStyle = '#a8323e'; ctx.fillRect(p.x, p.y + 60, p.w, 32);
   text(ctx, '✉ THE NIGHT MAIL COMPARTMENT', p.x + p.w / 2, p.y + 36, 'bold 29px Georgia, serif', '#fff6e0', 'center');
   text(ctx, 'an escape room in one sleeper-train room · three locks · one dawn deadline', p.x + p.w / 2, p.y + 68, 'italic 14.5px Georgia, serif', '#f2d492', 'center');
-  INTRO.forEach((row, i) => text(ctx, row, p.x + p.w / 2, p.y + 132 + i * 27, '17.5px Georgia, serif', '#33475e', 'center'));
-  text(ctx, 'Click to search & use · 1–8 satchel · E examine · H hint · J journal · Tab+Enter', p.x + p.w / 2, p.y + p.h - 104, 'bold 14px Georgia, serif', '#6e5636', 'center');
-  drawButton(ctx, panelButtons(state).find((b) => b.id === 'begin'), true);
+  INTRO.forEach((row, i) => text(ctx, row, p.x + p.w / 2, p.y + 126 + i * 26, '17px Georgia, serif', '#33475e', 'center'));
+  text(ctx, 'CHOOSE YOUR SHIFT — difficulty:', p.x + p.w / 2, p.y + p.h - 168, 'bold 14px Georgia, serif', '#a8323e', 'center');
+  for (const b of panelButtons(state).filter((btn) => btn.id.startsWith('mode-'))) {
+    const mode = b.id.slice(5), selected = state.difficulty === mode;
+    fillRound(ctx, b.x, b.y, b.w, b.h, 12, selected ? '#a8323e' : '#f7ead0');
+    strokeRound(ctx, b.x, b.y, b.w, b.h, 12, selected ? '#ffd970' : '#8a6420', selected ? 3.5 : 2.5);
+    text(ctx, (selected ? '★ ' : '') + b.label, b.x + b.w / 2, b.y + 18, 'bold 17px Georgia, serif', selected ? '#fff6e0' : '#33475e', 'center');
+    text(ctx, DIFFICULTIES[mode].blurb, b.x + b.w / 2, b.y + 39, '11.5px Georgia, serif', selected ? '#f2d492' : '#6e5636', 'center');
+  }
+  text(ctx, 'Click to search & use · 1–9 satchel · E examine · H hint · J journal · Tab+Enter · autosaves', p.x + p.w / 2, p.y + p.h - 88, 'bold 13.5px Georgia, serif', '#6e5636', 'center');
+  for (const b of panelButtons(state).filter((btn) => btn.id === 'begin' || btn.id === 'continue')) {
+    drawButton(ctx, b, b.id === 'continue' || !state.hasSave);
+  }
 }
 function drawEnding(ctx, state) {
   const p = PANELS.ending;
@@ -340,7 +547,8 @@ function drawEnding(ctx, state) {
   fillRound(ctx, p.x + 6, p.y + 8, p.w, p.h, 18, 'rgba(0,0,0,0.35)');
   fillRound(ctx, p.x, p.y, p.w, p.h, 18, '#fdf3d8');
   strokeRound(ctx, p.x, p.y, p.w, p.h, 18, '#e8b64c', 4);
-  const result = gradeEscape({ seconds: state.seconds, moves: state.moves, hintsUsed: state.hintsUsed });
+  const mode = DIFFICULTIES[state.difficulty] || DIFFICULTIES.clerk;
+  const result = gradeEscape({ seconds: state.seconds, moves: state.moves, hintsUsed: state.hintsUsed, hintPenalty: mode.hintPenalty, scoreBonus: mode.scoreBonus });
   text(ctx, '🌅 YOU ESCAPED INTO THE DAWN CORRIDOR', p.x + p.w / 2, p.y + 44, 'bold 27px Georgia, serif', '#a8323e', 'center');
   text(ctx, 'The border stop slides past the window. The conductor tips his cap —', p.x + p.w / 2, p.y + 78, 'italic 16px Georgia, serif', '#6e5636', 'center');
   text(ctx, '“Mind the chain, indeed.”', p.x + p.w / 2, p.y + 102, 'italic 16px Georgia, serif', '#6e5636', 'center');
@@ -349,17 +557,19 @@ function drawEnding(ctx, state) {
   text(ctx, result.title, p.x + 150, p.y + 326, 'bold 17px Georgia, serif', '#33475e', 'center');
   const stats = [
     ['Escape time', formatClock(state.seconds)], ['Moves', String(state.moves)],
-    ['Hints used', `${state.hintsUsed} / 3`], ['Locks cleared', '3 / 3'],
+    ['Hints used', `${state.hintsUsed} / 5`], ['Locks cleared', '3 / 3'],
+    ['Cipher · Customs · Points', `${state.cipherDecoded ? '✓' : '—'} · ${state.customsDone ? '✓' : '—'} · ${state.pointsSet ? '✓' : '—'}`],
+    ['Difficulty', mode.name],
     ['Score', String(result.score)], ['Medals · Keepsakes', `${state.achievements.length}/${ACHIEVEMENTS.length} · 🐾 ${(state.keepsakes || []).length}/5`],
   ];
   stats.forEach(([label, value], i) => {
-    const sx = p.x + 292 + (i % 2) * 204, sy = p.y + 156 + Math.floor(i / 2) * 78;
-    fillRound(ctx, sx, sy, 188, 62, 10, '#f2e4c8'); strokeRound(ctx, sx, sy, 188, 62, 10, '#b98a3e', 2);
-    text(ctx, label.toUpperCase(), sx + 94, sy + 18, 'bold 11.5px Georgia, serif', '#a8323e', 'center');
-    text(ctx, value, sx + 94, sy + 42, 'bold 25px Georgia, serif', '#22364e', 'center');
+    const sx = p.x + 292 + (i % 2) * 204, sy = p.y + 134 + Math.floor(i / 2) * 58;
+    fillRound(ctx, sx, sy, 188, 52, 10, '#f2e4c8'); strokeRound(ctx, sx, sy, 188, 52, 10, '#b98a3e', 2);
+    text(ctx, label.toUpperCase(), sx + 94, sy + 15, 'bold 11px Georgia, serif', '#a8323e', 'center');
+    text(ctx, value, sx + 94, sy + 37, 'bold 21px Georgia, serif', '#22364e', 'center');
   });
   const medals = ACHIEVEMENTS.filter((a) => state.achievements.includes(a.id)).map((a) => a.name);
-  wrapText(ctx, medals.length ? '🏅 ' + medals.join(' · ') : 'No medals this ride.', p.x + p.w / 2, p.y + 366, p.w - 80, 19, 'bold 13px Georgia, serif', '#6e5636', 'center');
+  wrapText(ctx, medals.length ? '🏅 ' + medals.join(' · ') : 'No medals this ride.', p.x + p.w / 2, p.y + 382, p.w - 64, 17, 'bold 12px Georgia, serif', '#6e5636', 'center');
   drawButton(ctx, panelButtons(state).find((b) => b.id === 'again'), true);
 }
 
@@ -379,6 +589,10 @@ export function drawScene(ctx, state, t) {
   else if (state.panel === 'dial') drawDialPanel(ctx, state);
   else if (state.panel === 'sort') drawSortPanel(ctx, state);
   else if (state.panel === 'telegraph') drawTelegraphPanel(ctx, state);
+  else if (state.panel === 'cipher') drawCipherPanel(ctx, state);
+  else if (state.panel === 'scale') drawScalePanel(ctx, state);
+  else if (state.panel === 'points') drawPointsPanel(ctx, state);
+  else if (state.panel === 'dialogue') drawDialoguePanel(ctx, state);
   else if (state.panel === 'examine') drawExaminePanel(ctx, state);
   else if (state.panel === 'journal') drawJournalPanel(ctx, state);
   if (state.screen === 'intro') drawIntro(ctx, state);
