@@ -1,8 +1,10 @@
 // room.js — the whole compartment in ONE frame, painted on canvas: bunks,
-// the moonlit window with station signs flashing by (the clue in plain
-// sight), timetable poster, sorting pigeonholes, rotary-dial safe, the
-// conductor's coat, mail sacks, telegraph desk, stove, washstand — and the
-// door with its three locks: keypad, padlock and chain.
+// the moonlit window with villages, platforms and station signs flashing
+// by (the clue in plain sight), timetable poster, sorting pigeonholes, the
+// brass cipher wheel, the customs parcel scale, the points-lever frame,
+// rotary-dial safe, the conductor's coat, mail sacks, telegraph desk,
+// stove, washstand — and the door with its three locks: keypad, padlock
+// and chain. Every puzzle station is labelled in the frame.
 import { STATION_SIGNS, SORT_TOWNS } from './story.js';
 import { fillRound, strokeRound, circle, ring, line, text, roundRect, seeded, clamp } from './util.js';
 
@@ -12,6 +14,9 @@ export const HOTSPOTS = [
   { id: 'keepsake-toyTrain',  label: 'Toy Night Mail (keepsake)', x: 92, y: 584, w: 80, h: 44 },
   { id: 'keepsake-rareStamp', label: 'Inverted Stamp (keepsake)', x: 884, y: 238, w: 52, h: 48 },
   { id: 'keepsake-whistle',   label: "Conductor's Whistle",       x: 664, y: 378, w: 48, h: 48 },
+  { id: 'scale',      label: 'Customs Parcel Scale ⚖',  x: 298, y: 338, w: 136, h: 118 },
+  { id: 'points',     label: 'Points Levers (cipher order)', x: 960, y: 462, w: 118, h: 174 },
+  { id: 'cipher',     label: 'Cipher Wheel · Passenger Letter', x: 834, y: 290, w: 124, h: 58 },
   { id: 'cat',        label: 'Postmark the Cat',        x: 232, y: 356, w: 76, h: 84 },
   { id: 'porthole',   label: 'Door Porthole',           x: 1118, y: 104, w: 112, h: 112 },
   { id: 'stampPress', label: 'Parcel Stamp Press',      x: 648, y: 404, w: 140, h: 112 },
@@ -41,7 +46,7 @@ function panel(ctx, x, y, w, h, fill, stroke = INK, r = 8) {
 
 function drawWallsAndFloor(ctx, t) {
   const wall = ctx.createLinearGradient(0, 52, 0, 636);
-  wall.addColorStop(0, '#96603e'); wall.addColorStop(0.45, '#b47148'); wall.addColorStop(1, '#8a5138');
+  wall.addColorStop(0, '#a86c44'); wall.addColorStop(0.45, '#c48254'); wall.addColorStop(1, '#9a5e3e');
   ctx.fillStyle = wall; ctx.fillRect(0, 52, 1280, 584);
   // Teal upper panels with brass rivets — a sleeper car's polished wood and paint.
   ctx.fillStyle = '#35756c'; ctx.fillRect(0, 52, 1280, 34);
@@ -61,7 +66,7 @@ function drawWallsAndFloor(ctx, t) {
   ctx.strokeStyle = 'rgba(242,212,146,0.7)'; ctx.lineWidth = 2; ctx.stroke();
   // Gentle carriage sway: a warm lamp-glow breathing over the room.
   const glow = ctx.createRadialGradient(640, 150, 40, 640, 300, 760);
-  glow.addColorStop(0, `rgba(255,220,150,${0.34 + Math.sin(t * 2.1) * 0.03})`);
+  glow.addColorStop(0, `rgba(255,220,150,${0.42 + Math.sin(t * 2.1) * 0.03})`);
   glow.addColorStop(1, 'rgba(255,214,130,0)');
   ctx.fillStyle = glow; ctx.fillRect(0, 52, 1280, 584);
   void rand;
@@ -124,6 +129,23 @@ function drawWindow(ctx, t, state) {
     line(ctx, px, y + 150, px, y + 228, '#101c2c', 5);
     line(ctx, px - 16, y + 162, px + 16, y + 162, '#101c2c', 4);
   }
+  // A lit village slides past: cottages, a church spire, warm windows.
+  for (let i = 0; i < 5; i++) {
+    const hx = x + w - ((t * 88 + i * 150) % (w + 260)) + 90, hy = y + 196 - (i % 2) * 10;
+    panel(ctx, hx, hy, 44, 30, '#2a3c58', '#101c2c', 2);
+    ctx.beginPath(); ctx.moveTo(hx - 4, hy); ctx.lineTo(hx + 22, hy - 16); ctx.lineTo(hx + 48, hy); ctx.closePath();
+    ctx.fillStyle = '#1c2c44'; ctx.fill();
+    fillRound(ctx, hx + 7, hy + 9, 9, 11, 1, '#ffd970'); fillRound(ctx, hx + 27, hy + 9, 9, 11, 1, '#ffb060');
+    if (i === 2) { panel(ctx, hx + 52, hy - 26, 13, 56, '#2a3c58', '#101c2c', 2);
+      ctx.beginPath(); ctx.moveTo(hx + 49, hy - 26); ctx.lineTo(hx + 58, hy - 48); ctx.lineTo(hx + 68, hy - 26); ctx.closePath();
+      ctx.fillStyle = '#1c2c44'; ctx.fill(); circle(ctx, hx + 58, hy - 14, 4.5, '#ffd970'); }
+  }
+  // Trackside signal gantry: red until the lamp reply, then green.
+  const gx = x + w - ((t * 150 + 300) % (w + 240)) + 60;
+  line(ctx, gx, y + 138, gx, y + 230, '#101c2c', 6); line(ctx, gx - 4, y + 142, gx + 34, y + 142, '#101c2c', 5);
+  circle(ctx, gx + 30, y + 156, 8, state.signalReplied ? '#57c785' : '#e84a4a');
+  ring(ctx, gx + 30, y + 156, 8, '#f7ead0', 2);
+  text(ctx, state.signalReplied ? 'A ✓' : 'A ?', gx + 30, y + 176, 'bold 10px Georgia, serif', '#fff6e0', 'center');
   // A station sign flashes by every ten seconds — the clue in plain sight.
   const cycle = t % 10, signIndex = Math.floor(t / 10) % STATION_SIGNS.length;
   if (cycle > 5.6 && cycle < 9.6) {
@@ -182,7 +204,7 @@ function drawPigeonholes(ctx, state) {
     if (i < 4) circle(ctx, cx + 34, cy + 14, 4, '#c0392b');
     text(ctx, town, cx + 23, cy + 42, 'bold 8.5px Georgia, serif', i < 4 ? '#ffd970' : '#c9b490', 'center');
   });
-  if (state.sorted) text(ctx, 'SORTED A→D ✓', x + w / 2, y + h - 8, 'bold 11px Georgia, serif', '#a8d8b9', 'center');
+  if (state.sorted) text(ctx, 'SORTED A→D ✓', x + w / 2 + 52, y + h - 8, 'bold 11px Georgia, serif', '#a8d8b9', 'center');
 }
 
 function drawSafe(ctx, state, t) {
@@ -509,6 +531,77 @@ function drawDoorAndLocks(ctx, state, t) {
   text(ctx, 'LOCK 2 · PADLOCK', px + 26, py + 95, 'bold 12.5px Georgia, serif', '#ffd970', 'center');
 }
 
+function stationPill(ctx, cx, cy, label, done) {
+  const w = label.length * 7.6 + 22;
+  fillRound(ctx, cx - w / 2, cy - 12, w, 24, 12, done ? 'rgba(30,74,46,0.94)' : 'rgba(26,18,38,0.92)');
+  strokeRound(ctx, cx - w / 2, cy - 12, w, 24, 12, done ? '#a8d8b9' : '#ffd970', 2);
+  text(ctx, label, cx, cy + 1, 'bold 12px Georgia, serif', done ? '#dff2e2' : '#ffd970', 'center');
+}
+
+function drawCustomsScale(ctx, state, t) {
+  // Brass balance scale on a stand above the mail sacks: parcels to weigh,
+  // a swinging needle, and the customs seal when the declaration is true.
+  const x = 304, y = 346, cx = x + 62;
+  panel(ctx, x + 6, y + 84, 112, 14, '#5e3a26'); // stand shelf
+  for (const lx of [x + 14, x + 98]) panel(ctx, lx, y + 98, 10, 26, '#4a2e1e', INK, 3);
+  line(ctx, cx, y + 84, cx, y + 18, '#8a6420', 7);
+  circle(ctx, cx, y + 14, 9, '#e8b64c'); ring(ctx, cx, y + 14, 9, INK, 2);
+  const weighed = (state.weighed || []).filter(Boolean).length;
+  const tilt = state.customsDone ? 0 : Math.sin(t * 1.7) * 0.05 + (weighed ? -0.07 * weighed : 0.1);
+  ctx.save(); ctx.translate(cx, y + 20); ctx.rotate(tilt);
+  line(ctx, -52, 0, 52, 0, '#e8b64c', 6);
+  for (const side of [-52, 52]) {
+    line(ctx, side, 0, side - 16, 30, '#c8ccd4', 2.5); line(ctx, side, 0, side + 16, 30, '#c8ccd4', 2.5);
+    ctx.beginPath(); ctx.ellipse(side, 34, 21, 8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#c99a44'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+  }
+  // Parcel on the left pan, brass weights on the right.
+  panel(ctx, -70, 8, 36, 24, '#c9a86a'); line(ctx, -70, 20, -34, 20, '#8e2f38', 3.5); line(ctx, -52, 8, -52, 32, '#8e2f38', 3.5);
+  for (let i = 0; i < 3; i++) { panel(ctx, 40 + i * 9, 18 - i * 5, 8, 14 + i * 5, '#8a6420', INK, 2); }
+  ctx.restore();
+  // Dial readout under the beam.
+  panel(ctx, cx - 34, y + 56, 68, 26, state.customsDone ? '#a8d8b9' : '#22364e', '#e8b64c', 6);
+  text(ctx, state.customsDone ? '7.3 kg ✓' : weighed ? `${weighed}/3 weighed` : '⚖ 0.0 kg',
+    cx, y + 70, 'bold 12.5px Georgia, serif', state.customsDone ? '#1e4a2e' : '#ffd970', 'center');
+  stationPill(ctx, cx, y - 2, state.customsDone ? '⚖ CUSTOMS ✓' : '⚖ CUSTOMS SCALE', state.customsDone);
+}
+
+function drawPointsFrame(ctx, state, t) {
+  // Foreground points-lever frame beside the door: four town levers that
+  // must be pulled in the cipher letter's order before the chain will drop.
+  const x = 966, y = 468, w = 104, h = 166;
+  panel(ctx, x, y, w, h, '#333a44', INK, 10);
+  panel(ctx, x + 8, y + 8, w - 16, h - 16, '#232a33', '#e8b64c', 8);
+  const towns = ['ASHBY', 'BRIXHAM', 'CORIN', 'DUNSMORE'];
+  const handleColours = ['#e84a4a', '#ffd970', '#57c785', '#6ab8e8'];
+  towns.forEach((town, i) => {
+    const ry = y + 28 + i * 34, pulled = state.pointsSet || (state.pointsPulled || []).includes(town);
+    // Lever slot + handle: up when waiting, hauled down when pulled.
+    panel(ctx, x + 18, ry, w - 36, 9, '#141a22', '#5a6a7a', 4);
+    const hx = pulled ? x + w - 28 : x + 28, hy = pulled ? ry + 14 : ry + 1;
+    line(ctx, x + w / 2, ry + 4, hx, hy, '#c8ccd4', 5);
+    circle(ctx, hx, hy, 9, handleColours[i]); ring(ctx, hx, hy, 9, INK, 2.5);
+    text(ctx, town, x + w / 2, ry - 11, 'bold 10px Georgia, serif', pulled ? '#a8d8b9' : '#f2d492', 'center');
+    if (pulled) text(ctx, '✓', x + w - 12, ry - 11, 'bold 11px Georgia, serif', '#a8d8b9', 'center');
+  });
+  stationPill(ctx, x + w / 2, y - 4, state.pointsSet ? 'POINTS SET ✓' : 'POINTS LEVERS', state.pointsSet);
+  void t;
+}
+
+function drawCipherWheelProp(ctx, state, t) {
+  // Brass cipher wheel mounted between pigeonholes and safe.
+  const cx = 868, cy = 319, r = 25;
+  circle(ctx, cx, cy, r, '#274b63'); ring(ctx, cx, cy, r, '#e8b64c', 4); ring(ctx, cx, cy, r - 9, '#8aa8c8', 2);
+  const letters = 'ABCDEFGH';
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 2 + (state.cipherShift || 0) * 0.24 + Math.sin(t * 0.8) * 0.02;
+    text(ctx, letters[i], cx + Math.cos(a) * (r - 5), cy + Math.sin(a) * (r - 5), 'bold 8.5px Georgia, serif', '#f7ead0', 'center');
+  }
+  circle(ctx, cx, cy, 10, '#e8b64c'); ring(ctx, cx, cy, 10, INK, 2);
+  text(ctx, state.cipherDecoded ? '✓' : '7?', cx, cy + 1, 'bold 11px Georgia, serif', '#7a4a20', 'center');
+  stationPill(ctx, cx + 62, cy, state.cipherDecoded ? 'CIPHER ✓' : 'CIPHER WHEEL', state.cipherDecoded);
+}
+
 export function drawRoom(ctx, state, t, hoverId = null, focusId = null) {
   drawWallsAndFloor(ctx, t);
   drawBunk(ctx, state);
@@ -522,10 +615,13 @@ export function drawRoom(ctx, state, t, hoverId = null, focusId = null) {
   drawRouteMap(ctx, state);
   drawVentAndKeypad(ctx, state);
   drawDoorAndLocks(ctx, state, t);
+  drawCipherWheelProp(ctx, state, t);
+  if (!state.doorOpen) drawPointsFrame(ctx, state, t);
   drawLampAndClock(ctx, t, state);
   drawCat(ctx, t);
   drawKeepsakes(ctx, state, t);
   if (!state.doorOpen) drawClerk(ctx, state, t);
+  if (!state.doorOpen) drawCustomsScale(ctx, state, t);
   // Hover / keyboard-focus highlight + name plate.
   const active = HOTSPOTS.find((hs) => hs.id === (hoverId || focusId));
   if (active && !state.doorOpen) {
