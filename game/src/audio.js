@@ -60,4 +60,8 @@ export const sfxStamp = () => { noiseBurst(0.09, 0.30, 320); tone(140, 0.14, 'tr
 export const sfxSignal = (long) => tone(long ? 880 : 1175, long ? 0.30 : 0.12, 'sine', 0.10);
 export const sfxMeow = () => { tone(720, 0.16, 'sawtooth', 0.045, 980); tone(980, 0.20, 'sawtooth', 0.04, 620, 0.15); };
 export const sfxKnock = () => { noiseBurst(0.05, 0.22, 500); noiseBurst(0.05, 0.22, 500, 0.18); };
+export const sfxScaleDing = () => { tone(1568, 0.22, 'sine', 0.14); tone(2093, 0.3, 'sine', 0.08, null, 0.05); };
+export const sfxLever = () => { noiseBurst(0.07, 0.26, 420); tone(180, 0.16, 'triangle', 0.16, 90, 0.03); };
+export const sfxCipherTick = () => noiseBurst(0.025, 0.13, 2800);
+export const sfxSeal = () => { noiseBurst(0.1, 0.3, 260); tone(392, 0.2, 'triangle', 0.16, null, 0.06); tone(587, 0.26, 'triangle', 0.14, null, 0.16); };
 export const sfxSparkle = () => { tone(1568, 0.10, 'triangle', 0.12); tone(2093, 0.14, 'triangle', 0.10, null, 0.07); };
