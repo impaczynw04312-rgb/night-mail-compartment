@@ -1,6 +1,8 @@
 // The Night Mail Compartment — hand-in program (Node 22, standard library only).
 // The game itself lives in game/: one painted train compartment, three locks
-// (keypad, padlock, chain), a rotary-dial mail safe, a timetable clue in plain
+// (keypad, padlock, chain), a cipher wheel, customs parcel weighing and
+// declaration, a points-lever frame, branching conductor dialogue, difficulty
+// modes with autosave, a rotary-dial mail safe, a timetable clue in plain
 // sight and a satchel inventory, all as plain static files a desktop browser
 // loads offline. This program copies game/ and screenshots/ beside this file
 // to /output and writes /output/dossier.json with the vendored make.fun library,
