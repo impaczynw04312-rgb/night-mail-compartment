@@ -8,7 +8,8 @@ export const INVENTORY_BAR = { x: 0, y: 636, w: 1280, h: 84 };
 export function createInventory() { return { items: [], selected: null }; }
 export function giveItem(inv, id) { if (!inv.items.includes(id)) inv.items.push(id); inv.selected = id; }
 export const hasItem = (inv, id) => inv.items.includes(id);
-export function slotRect(index) { return { x: 188 + index * 94, y: 644, w: 88, h: 66 }; }
+export const SATCHEL_SLOTS = 11;
+export function slotRect(index) { return { x: 176 + index * 82, y: 644, w: 76, h: 66 }; }
 
 export function drawItemIcon(ctx, id, cx, cy, scale = 1) {
   ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
@@ -40,6 +41,16 @@ export function drawItemIcon(ctx, id, cx, cy, scale = 1) {
     circle(ctx, 0, 4, 10, '#ffd970'); circle(ctx, 0, 4, 5, '#fff6e0');
     line(ctx, -10, -12, 0, -24, '#e8b64c', 4); line(ctx, 10, -12, 0, -24, '#e8b64c', 4);
     line(ctx, 18, -4, 27, -10, '#ffd970', 3); line(ctx, 19, 6, 29, 6, '#ffd970', 3); line(ctx, 18, 15, 27, 21, '#ffd970', 3);
+  } else if (id === 'cipherLetter') {
+    fillRound(ctx, -26, -16, 52, 32, 3, '#e8f2fb'); strokeRound(ctx, -26, -16, 52, 32, 3, '#4a7aa8', 2);
+    line(ctx, -26, -16, 0, 2, '#4a7aa8', 2); line(ctx, 26, -16, 0, 2, '#4a7aa8', 2);
+    circle(ctx, 0, 4, 9, '#2e5f8a'); ring(ctx, 0, 4, 9, '#ffd970', 2);
+    text(ctx, '7', 0, 5, 'bold 11px Georgia, serif', '#fff6e0', 'center');
+  } else if (id === 'customsForm') {
+    fillRound(ctx, -20, -24, 40, 48, 3, '#fdf3d8'); strokeRound(ctx, -20, -24, 40, 48, 3, '#a87a3e', 2);
+    text(ctx, '⚖', 0, -11, 'bold 16px Georgia, serif', '#a8323e', 'center');
+    line(ctx, -13, 1, 13, 1, '#8a6a34', 3); line(ctx, -13, 9, 7, 9, '#8a6a34', 3);
+    ring(ctx, 9, 16, 8, '#2e7a4a', 2.5); text(ctx, '✓', 9, 17, 'bold 10px Georgia, serif', '#2e7a4a', 'center');
   } else if (id === 'matchbox') {
     fillRound(ctx, -24, -13, 48, 26, 3, '#e07840'); strokeRound(ctx, -24, -13, 48, 26, 3, '#9a4a20', 2);
     circle(ctx, 0, 0, 8, '#f7e3ae'); text(ctx, '✦', 0, 1, 'bold 13px Georgia, serif', '#c0392b', 'center');
@@ -55,14 +66,14 @@ export function drawInventoryBar(ctx, inv, hoverIndex = -1) {
   line(ctx, 0, bar.y, 1280, bar.y, '#e8b64c', 3);
   text(ctx, 'SATCHEL', 26, 668, 'bold 17px Georgia, serif', '#f2d492');
   text(ctx, 'click item · E examine', 26, 692, '12px Georgia, serif', '#b8a888');
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < SATCHEL_SLOTS; i++) {
     const r = slotRect(i), id = inv.items[i];
     fillRound(ctx, r.x, r.y, r.w, r.h, 9, id ? '#5a4176' : '#312243');
     strokeRound(ctx, r.x, r.y, r.w, r.h, 9, id && inv.selected === id ? '#ffd970' : i === hoverIndex ? '#c9a86a' : '#5a4a6e', id && inv.selected === id ? 3 : 2);
     text(ctx, String(i + 1), r.x + 11, r.y + 12, 'bold 11px Georgia, serif', '#8a7a9e', 'center');
     if (id) {
-      drawItemIcon(ctx, id, r.x + r.w / 2, r.y + 27, 0.98);
-      text(ctx, ITEMS[id].name, r.x + r.w / 2, r.y + 56, 'bold 11px Georgia, serif', '#fff6e0', 'center');
+      drawItemIcon(ctx, id, r.x + r.w / 2, r.y + 26, 0.92);
+      text(ctx, ITEMS[id].name, r.x + r.w / 2, r.y + 56, 'bold 10px Georgia, serif', '#fff6e0', 'center');
     } else {
       text(ctx, '· · ·', r.x + r.w / 2, r.y + 34, '14px Georgia, serif', '#4e4062', 'center');
     }
